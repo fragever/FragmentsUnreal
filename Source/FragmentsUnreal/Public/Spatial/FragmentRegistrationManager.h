@@ -431,6 +431,9 @@ private:
 	/** Set by RegisterModel to force one full UpdateRegistration pass, bypassing the still-camera early-out. */
 	bool bForceNextUpdate = false;
 
+	/** The LOD console-variable rules seen on the last update (a bit per rule); a change forces an update. */
+	uint8 LastRulesStamp = 0;
+
 	/** One-shot: lift MaxCellTransitionsPerTick for the next tick. */
 	bool bBypassTransitionCapNextTick = false;
 

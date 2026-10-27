@@ -398,6 +398,20 @@ TAutoConsoleVariable<int32> CVarLODDebugForceAllToLOD1(
 	     "cell partitioning without moving the camera. 0 = normal distance gating (default)."),
 	ECVF_Default);
 
+TAutoConsoleVariable<int32> CVarLODCapAtLOD1(
+	TEXT("r.Fragments.LOD.CapAtLOD1"), 0,
+	TEXT("1 = cells never promote to LOD0 by distance; they stay at LOD1 (merged) however close the camera "
+	     "comes, and only a clicked (hot-promoted) cell or model goes to LOD0. Cells still merging keep LOD0, "
+	     "the only geometry they have. Floor filters and frustum culling still apply. 0 = distance-gated LOD0 (default)."),
+	ECVF_Default);
+
+TAutoConsoleVariable<int32> CVarShowAll(
+	TEXT("r.Fragments.ShowAll"), 0,
+	TEXT("1 = no frustum culling: every cell of every model in the Cells tier stays drawn whatever the view, so "
+	     "renders and cameras away from the editor viewport see the whole scene. Models in the Proxy tier keep "
+	     "their proxy. Pair with r.Fragments.LOD.CapAtLOD1 to hold all of it at LOD1. 0 = cull to the view (default)."),
+	ECVF_Default);
+
 static TAutoConsoleVariable<int32> CVarEditorStreaming(
 	TEXT("r.Fragments.EditorStreaming"), 1,
 	TEXT("1 (default): drive cell LOD from the editor viewport cameras when there is no player ")

@@ -32,6 +32,9 @@ extern TAutoConsoleVariable<float> CVarLOD0HysteresisCm;
 
 // Debug override — when 1, force every cell with an available merged component to Merged_LOD1 regardless of distance/frustum.
 extern TAutoConsoleVariable<int32> CVarLODDebugForceAllToLOD1;
+// Defined in FragmentsImporter.cpp: LOD0 only for clicked cells; no frustum culling.
+extern TAutoConsoleVariable<int32> CVarLODCapAtLOD1;
+extern TAutoConsoleVariable<int32> CVarShowAll;
 
 // Defined in FragmentsImporter.cpp. Continuous model-LOD promote criterion.
 extern TAutoConsoleVariable<float> CVarLODGeoCoeffCells;
@@ -54,64 +57,6 @@ TRACE_DECLARE_INT_COUNTER(FragRegMgr_CellTransitionsAppliedThisTick,
 
 namespace
 {
-	/** Compute the target ECellLodState for a cell given camera position, frustum, and the promote distance. */
-	ECellLodState DecideCellTargetState(
-		const FCellRegistrationData& Cell,
-		const FVector& CameraLocation,
-		const FConvexVolume& ViewFrustum,
-		bool bDoFrustum,
-		float PromoteCm,
-		float HysteresisCm)
-	{
-		// Debug override: force every cell with an available merged component into Merged_LOD1, bypassing frustum + distance gates.
-		if (CVarLODDebugForceAllToLOD1.GetValueOnGameThread() != 0)
-		{
-			const bool bHasMerged = IsValid(Cell.MergedComponent) && !Cell.bMergeInFlight;
-			return bHasMerged ? ECellLodState::Merged_LOD1 : ECellLodState::Active_LOD0;
-		}
-
-		// User-driven floor filter wins over distance and HotPromoteOverride.
-		if (Cell.bFilterHidden)
-		{
-			return ECellLodState::Skipped;
-		}
-
-		// Defensive clamp: if a user sets HysteresisCm >= PromoteCm, the lower band edge (PromoteCm - HysteresisCm) goes ≤0 and a Merged_LOD1 cell in that range can never demote back to Active_LOD0 (distance is always ≥0).
-		const float ClampedHysteresisCm = FMath::Min(HysteresisCm, PromoteCm * 0.5f);
-
-		// Reject cells outside the view frustum.
-		if (bDoFrustum && Cell.WorldBounds.IsValid &&
-			!ViewFrustum.IntersectBox(
-				Cell.WorldBounds.GetCenter(), Cell.WorldBounds.GetExtent()))
-		{
-			return ECellLodState::Skipped;
-		}
-
-		// Keep explicitly promoted cells at full detail.
-		if (Cell.HotPromoteOverride)
-		{
-			return ECellLodState::Active_LOD0;
-		}
-
-		// Apply the distance gate with hysteresis.
-		const double DistSq = Cell.WorldBounds.IsValid
-			? Cell.WorldBounds.ComputeSquaredDistanceToPoint(CameraLocation)
-			: 0.0;
-		const double Dist = FMath::Sqrt(DistSq);
-
-		const float UpperBound = PromoteCm + ClampedHysteresisCm;
-		const float LowerBound = PromoteCm - ClampedHysteresisCm;
-
-		// No merged mesh available → pin at Active_LOD0 regardless of distance.
-		const bool bHasMerged = IsValid(Cell.MergedComponent) && !Cell.bMergeInFlight;
-		if (!bHasMerged)
-		{
-			return ECellLodState::Active_LOD0;
-		}
-
-		return UE::Fragments::CellLod::ResolveDistanceBand(Cell.LodState, Dist, LowerBound, UpperBound);
-	}
-
 	/** Toggles every HISMC owned by a cell in lockstep with the cell's merged proxy. */
 	void SetCellHISMCsVisible(FCellRegistrationData& Cell, bool bVisible)
 	{
@@ -274,7 +219,7 @@ namespace
 				Cell.LodState = ECellLodState::Merged_LOD1;
 				bDidWork = true;
 			}
-			// else: DecideCellTargetState would have returned Active_LOD0; this branch is only hit if MergedComponent went null between decide and apply (race with model unload).
+			// else: CellLod::DecideTargetState would have returned Active_LOD0; this branch is only hit if MergedComponent went null between decide and apply (race with model unload).
 		}
 
 		return bDidWork;
@@ -1301,6 +1246,18 @@ void UFragmentRegistrationManager::UpdateRegistration(
 		return;
 	}
 
+	// A still camera skips the update, so a flipped LOD rule would wait for the next camera move: force one.
+	UE::Fragments::CellLod::FDecideRules Rules;
+	Rules.bForceAllToLOD1 = CVarLODDebugForceAllToLOD1.GetValueOnGameThread() != 0;
+	Rules.bCapAtLOD1 = CVarLODCapAtLOD1.GetValueOnGameThread() != 0;
+	const bool bShowAll = CVarShowAll.GetValueOnGameThread() != 0;
+	const uint8 RulesStamp = (Rules.bForceAllToLOD1 ? 1 : 0) | (Rules.bCapAtLOD1 ? 2 : 0) | (bShowAll ? 4 : 0);
+	if (RulesStamp != LastRulesStamp)
+	{
+		LastRulesStamp = RulesStamp;
+		bForceNextUpdate = true;
+	}
+
 	const bool bForcedThisTick = bForceNextUpdate;
 	bForceNextUpdate = false;
 
@@ -1352,9 +1309,9 @@ void UFragmentRegistrationManager::UpdateRegistration(
 			PerView.Reset();
 			for (const FFragmentViewInfo& V : Views)
 			{
-				PerView.Add(DecideCellTargetState(
+				PerView.Add(UE::Fragments::CellLod::DecideTargetState(
 					Cell, V.CameraLocation, V.ViewFrustum,
-					bEnableFrustumCulling && V.bHaveFrustum, PromoteCm, HysteresisCm));
+					bEnableFrustumCulling && V.bHaveFrustum && !bShowAll, PromoteCm, HysteresisCm, Rules));
 			}
 
 			ECellLodState Target;
