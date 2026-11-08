@@ -174,6 +174,11 @@ static TAutoConsoleVariable<float> CVarCellSizeCm(
 	TEXT("XY cell edge length in cm. Smaller = tighter bucket bounds, more buckets."),
 	ECVF_ReadOnly);
 
+static TAutoConsoleVariable<int32> CVarProxyGenerate(
+	TEXT("r.Fragments.Proxy.Generate"), -1,
+	TEXT("Build a LOD2 proxy for imported models. -1 = use bGenerateProxyMesh UPROPERTY; 0 = off; 1 = on. Read at import."),
+	ECVF_Default);
+
 // Proxy decimation CVars === Sentinel defaults (-1) defer to the importer UPROPERTYs; a valid value overrides.
 static TAutoConsoleVariable<int32> CVarProxyDecimate(
 	TEXT("r.Fragments.Proxy.Decimate"), -1,
@@ -3148,7 +3153,7 @@ void UFragmentsImporter::ProcessResolvedHISMItem(FPendingHISMItem&& Item, UStati
 	}
 
 	// HLOD Proxy Accumulation (deferred for deterministic ordering)
-	if (bGenerateProxyMesh && IsShellCategory(Item.Category))
+	if (FragmentProxyDecimate::ResolveGenerate(CVarProxyGenerate.GetValueOnAnyThread(), bGenerateProxyMesh) && IsShellCategory(Item.Category))
 	{
 		const uint32 MatCRC = HashMaterialProperties(Item.R, Item.G, Item.B, Item.A, Item.bIsGlass);
 		UMaterialInterface* ResolvedMat = Wrapper->ResolveOverrideMaterial(Item.R, Item.G, Item.B, Item.A, Item.bIsGlass);
@@ -3380,7 +3385,7 @@ void UFragmentsImporter::ProcessHISMSpawnChunk()
 		else
 		{
 			// Initial shell import completed.
-			if (CurrentBucketRoot && bGenerateProxyMesh)
+			if (CurrentBucketRoot && FragmentProxyDecimate::ResolveGenerate(CVarProxyGenerate.GetValueOnAnyThread(), bGenerateProxyMesh))
 			{
 				// Hand the model's buffered LOD2 contributions to a background worker.
 				LaunchProxyContributionFlush(CurrentSpawningModelGuid, CurrentBucketRoot);
@@ -3527,7 +3532,7 @@ void UFragmentsImporter::ProcessHISMSpawnChunk()
 			const Shell* ShellRef = CurrentMeshesRef->shells()->Get(Rep->id());
 			FModelBufferPin BufferPin = CurrentHISMWrapper ? CurrentHISMWrapper->GetBufferPin() : FModelBufferPin();
 			// Unconditional, deliberately.
-			const bool bNeedsProxyData = bGenerateProxyMesh;
+			const bool bNeedsProxyData = FragmentProxyDecimate::ResolveGenerate(CVarProxyGenerate.GetValueOnAnyThread(), bGenerateProxyMesh);
 
 			// Async path: author on a worker, finalize budget-paced on the game thread.
 			const bool bStartBuild = RegisterShellBuildWaiter(SamplePath, MoveTemp(Item));

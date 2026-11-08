@@ -31,6 +31,9 @@ namespace FragmentProxyDecimate
 		FDecimateSection& InOut, float Ratio, float WeldToleranceCm = DefaultWeldToleranceCm);
 
 	/** Resolve effective decimation settings from CVar overrides and UPROPERTY defaults. */
+	/** Whether a model gets a LOD2 proxy at all. CVar -1 defers to the importer's property; 0 is off, anything else on. */
+	FRAGMENTSUNREAL_API bool ResolveGenerate(int32 CVarGenerate, bool bPropGenerate);
+
 	FRAGMENTSUNREAL_API FDecimateSettings ResolveSettings(
 		int32 CVarEnable, float CVarRatio, bool PropEnabled, float PropRatio);
 }

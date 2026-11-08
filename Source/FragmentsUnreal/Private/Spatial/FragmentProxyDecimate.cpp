@@ -197,6 +197,11 @@ namespace FragmentProxyDecimate
 		return true;
 	}
 
+	bool ResolveGenerate(int32 CVarGenerate, bool bPropGenerate)
+	{
+		return CVarGenerate < 0 ? bPropGenerate : CVarGenerate != 0;
+	}
+
 	FDecimateSettings ResolveSettings(int32 CVarEnable, float CVarRatio, bool PropEnabled, float PropRatio)
 	{
 		FDecimateSettings Out;

@@ -121,4 +121,19 @@ bool FProxyDecimateResolveSettingsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FProxyGenerateResolveTest,
+	"FragmentsUnreal.Spatial.ProxyGenerate.Resolve",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FProxyGenerateResolveTest::RunTest(const FString& Parameters)
+{
+	using FragmentProxyDecimate::ResolveGenerate;
+	TestTrue(TEXT("-1 follows the property, on"), ResolveGenerate(-1, true));
+	TestFalse(TEXT("-1 follows the property, off"), ResolveGenerate(-1, false));
+	TestFalse(TEXT("0 turns it off"), ResolveGenerate(0, true));
+	TestTrue(TEXT("1 turns it on"), ResolveGenerate(1, false));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
