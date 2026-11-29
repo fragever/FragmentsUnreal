@@ -409,7 +409,8 @@ UE::Fragments::Metadata::FGatheredElement UE::Fragments::Metadata::Gather(UFragm
 					break;
 				}
 				const float Thickness = FCString::Atof(*AttributeValue(AttributesOf(Wrapper, LayerId), TEXT("LayerThickness")));
-				const FRelation* MaterialRelation = FindRelation(RelationsOf(Wrapper, LayerId), RelMaterial);
+				const TArray<FRelation> LayerRelations = RelationsOf(Wrapper, LayerId);
+				const FRelation* MaterialRelation = FindRelation(LayerRelations, RelMaterial);
 				if (!MaterialRelation)
 				{
 					continue;
