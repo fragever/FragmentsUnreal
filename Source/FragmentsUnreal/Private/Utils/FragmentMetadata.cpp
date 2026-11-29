@@ -84,22 +84,20 @@ namespace
 	TArray<FRelation> RelationsOf(UFragmentModelWrapper* Wrapper, int64 LocalId)
 	{
 		TArray<FRelation> Relations;
-		Wrapper->EnsureRelationIndex();
-		const TArray<int32>* Rows = Wrapper->FindRelationRows(LocalId);
-		const Model* Parsed = Wrapper->GetParsedModel();
-		if (!Rows || !Parsed || !Parsed->relations())
+		const auto Rows = Wrapper->FindRelationRows(LocalId);
+		if (Rows.IsEmpty())
 		{
 			return Relations;
 		}
 
-		const auto* RelationTable = Parsed->relations();
-		for (int32 Row : *Rows)
+		const auto* RelationTable = Wrapper->GetParsedModel()->relations();
+		for (uint32 Row : Rows)
 		{
-			if (Relations.Num() >= MaxItemRelations || Row < 0 || static_cast<flatbuffers::uoffset_t>(Row) >= RelationTable->size())
+			if (Relations.Num() >= MaxItemRelations)
 			{
 				break;
 			}
-			const auto* Entry = RelationTable->Get(static_cast<flatbuffers::uoffset_t>(Row));
+			const auto* Entry = RelationTable->Get(Row);
 			if (!Entry || !Entry->data())
 			{
 				continue;
@@ -201,7 +199,6 @@ UE::Fragments::Metadata::FGatheredElement UE::Fragments::Metadata::Gather(UFragm
 	{
 		return Result;
 	}
-	Wrapper->EnsureRelationIndex();
 
 	TFunction<void(int64, int32, bool, TSet<int64>&, int32&)> GatherSets;
 	GatherSets = [&](int64 TargetId, int32 Depth, bool bFromType, TSet<int64>& Visited, int32& Budget)

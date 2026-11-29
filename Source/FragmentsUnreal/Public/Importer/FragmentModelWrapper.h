@@ -22,6 +22,8 @@ class FRAGMENTSUNREAL_API UFragmentModelWrapper : public UObject
 {
 	GENERATED_BODY()
 
+public:
+	using FRelationRows = TArray<uint32, TInlineAllocator<1>>;
 
 private:
 
@@ -49,9 +51,12 @@ private:
 	/** Lazy lookup caches; cleared by ResetWrapper. */
 	TMap<int64, int32> LocalIdToFlatIndex;
 	TMap<int64, FFragmentItem*> LocalIdToItem;
-	TMap<int64, TArray<int32>> LocalIdToRelationRows;
+	TMap<int32, FRelationRows> LocalIdToRelationRows;
+	uint32 SortedRelationRowCount = 0;
 	bool bRelationIndexReady = false;
 
+	void EnsureRelationIndex();
+	void ClearRelationIndex();
 
 public:
 	/** True if Buffer is a structurally sound Fragments model: every offset and length in it stays inside the buffer. */
@@ -84,10 +89,8 @@ public:
 	/** LocalId → FlatBuffer item index. */
 	int64 GetFlatIndexForLocalId(int64 LocalId);
 
-	/** Owner local id → relation-table rows. Built on first use. */
-	void EnsureRelationIndex();
-	void ClearRelationIndex();
-	const TArray<int32>* FindRelationRows(int64 LocalId) const;
+	/** Relation-table rows for an owner, in file order. */
+	FRelationRows FindRelationRows(int64 LocalId);
 
 	/** LocalId → hierarchy item. */
 	FFragmentItem* FindItemByLocalId(int64 LocalId);

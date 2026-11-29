@@ -6,6 +6,8 @@
 #include "Utils/FragmentMetadata.h"
 #include "Utils/FragmentTupleParser.h"
 
+#include <vector>
+
 #if WITH_DEV_AUTOMATION_TESTS
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -121,6 +123,62 @@ bool FFragmentPropertyValueTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("numeric type code is kept"), Parsed[1].TypeHash, static_cast<int64>(3258342251LL));
 		TestTrue(TEXT("numeric type has no name"), Parsed[1].ValueType.IsEmpty());
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFragmentRelationLookupTest,
+	"FragmentsUnreal.Metadata.RelationLookup",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FFragmentRelationLookupTest::RunTest(const FString& Parameters)
+{
+	auto MakeModel = [](const TArray<int32>& Owners, int32 RelationCount)
+	{
+		flatbuffers::FlatBufferBuilder Builder;
+		const ::Transform Coordinates;
+		const auto EmptyIds = Builder.CreateVector(std::vector<uint32>{});
+		const auto EmptyStrings = Builder.CreateVector(std::vector<flatbuffers::Offset<flatbuffers::String>>{});
+		const auto EmptyTransforms = Builder.CreateVectorOfStructs<::Transform>(nullptr, 0);
+		const auto Meshes = CreateMeshes(Builder, &Coordinates, EmptyIds,
+			Builder.CreateVectorOfStructs<::Sample>(nullptr, 0),
+			Builder.CreateVectorOfStructs<::Representation>(nullptr, 0),
+			Builder.CreateVectorOfStructs<::Material>(nullptr, 0),
+			Builder.CreateVector(std::vector<flatbuffers::Offset<::CircleExtrusion>>{}),
+			Builder.CreateVector(std::vector<flatbuffers::Offset<::Shell>>{}),
+			EmptyTransforms, EmptyTransforms);
+
+		const auto Relation = CreateRelation(Builder, EmptyStrings);
+		TArray<flatbuffers::Offset<::Relation>> Relations;
+		Relations.Init(Relation, RelationCount);
+		const auto RelationVector = Builder.CreateVector(Relations.GetData(), static_cast<size_t>(Relations.Num()));
+		const auto OwnerVector = Builder.CreateVector(Owners.GetData(), static_cast<size_t>(Owners.Num()));
+		const auto Guid = Builder.CreateString("relation-lookup-test");
+		Builder.Finish(CreateModel(Builder, 0, EmptyStrings, EmptyIds, 0, EmptyIds, EmptyStrings, Meshes,
+			0, RelationVector, OwnerVector, Guid));
+		return TArray<uint8>(Builder.GetBufferPointer(), static_cast<int32>(Builder.GetSize()));
+	};
+
+	using FRows = UFragmentModelWrapper::FRelationRows;
+	UFragmentModelWrapper* Wrapper = NewObject<UFragmentModelWrapper>(GetTransientPackage());
+	Wrapper->LoadModel(MakeModel({-1, 3, 3, 7, 9}, 4));
+	TestNotNull(TEXT("sorted model loads"), Wrapper->GetParsedModel());
+	TestTrue(TEXT("sorted duplicate owners keep both rows"), Wrapper->FindRelationRows(3) == FRows{1, 2});
+	TestTrue(TEXT("last paired row is found"), Wrapper->FindRelationRows(7) == FRows{3});
+	TestTrue(TEXT("missing owner has no rows"), Wrapper->FindRelationRows(5).IsEmpty());
+	TestTrue(TEXT("unpaired owner has no rows"), Wrapper->FindRelationRows(9).IsEmpty());
+	TestTrue(TEXT("negative owner has no rows"), Wrapper->FindRelationRows(-1).IsEmpty());
+	TestTrue(TEXT("64-bit local id does not wrap"), Wrapper->FindRelationRows((1LL << 32) + 3).IsEmpty());
+
+	Wrapper->LoadModel(MakeModel({7, 3, -1, 3}, 5));
+	TestNotNull(TEXT("unsorted model loads"), Wrapper->GetParsedModel());
+	TestTrue(TEXT("unsorted duplicate owners keep file order"), Wrapper->FindRelationRows(3) == FRows{1, 3});
+	TestTrue(TEXT("model reload rebuilds the lookup"), Wrapper->FindRelationRows(7) == FRows{0});
+	TestTrue(TEXT("unsorted lookup ignores negative owners"), Wrapper->FindRelationRows(-1).IsEmpty());
+
+	Wrapper->LoadModel(MakeModel({4}, 1));
+	TestTrue(TEXT("model reload clears the fallback"), Wrapper->FindRelationRows(3).IsEmpty());
+	TestTrue(TEXT("single sorted owner is found"), Wrapper->FindRelationRows(4) == FRows{0});
 	return true;
 }
 
