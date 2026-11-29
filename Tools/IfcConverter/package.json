@@ -1,0 +1,16 @@
+{
+  "name": "fragmentsunreal-ifc-converter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.0.0" },
+  "scripts": {
+    "convert": "node convert.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@thatopen/fragments": "3.6.1",
+    "three": "0.182.0",
+    "web-ifc": "0.0.77"
+  }
+}
