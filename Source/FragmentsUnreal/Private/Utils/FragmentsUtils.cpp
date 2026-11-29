@@ -160,8 +160,14 @@ TArray<FItemAttribute> UFragmentsUtils::ParseItemAttribute(const Attribute* Attr
 
 		const FString Key = Tokens[0].Left(256);
 		const FString Value = Tokens[1].Left(4096);
-		const int64 TypeHash = FCString::Atoi64(*Tokens[2]);
-		Parsed.Add(FItemAttribute(Key, Value, TEXT(""), TypeHash));
+
+		// Older files store a numeric type code here, newer ones the IFC type name.
+		const bool bNumericType = Tokens[2].IsNumeric();
+		FItemAttribute& Row = Parsed.Add_GetRef(FItemAttribute(Key, Value, TEXT(""), bNumericType ? FCString::Atoi64(*Tokens[2]) : 0));
+		if (!bNumericType)
+		{
+			Row.ValueType = Tokens[2].Left(256);
+		}
 	}
 	return Parsed;
 }
@@ -368,12 +374,6 @@ FRotator UFragmentsUtils::SafeRotator(const FRotator& Rot)
 	);
 }
 
-bool UFragmentsUtils::IsValueKey(const FString& Key)
-{
-	return Key.Equals(TEXT("NominalValue"), ESearchCase::IgnoreCase)
-		|| Key.EndsWith(TEXT("Value"));
-}
-
 FTransform UFragmentsUtils::BuildFromXY(const FVector& XIn, const FVector& YIn, const FVector& PostCm)
 {
 	FVector X = XIn; FVector Y = YIn;
@@ -409,39 +409,6 @@ FTransform UFragmentsUtils::BuildFromXZ(const FVector& XIn, const FVector& ZIn, 
 	FMatrix M(X, Y, Z, FVector::ZeroVector);
 	FRotator R = SafeRotator(M.Rotator());
 	return FTransform(R, PostCm, FVector(1.0f));
-}
-
-TArray<FItemAttribute> UFragmentsUtils::ParsePropertySets(const TArray<FItemAttribute>& InAttributes)
-{
-	FString CurrentPropertySet;
-	TArray<FItemAttribute> ParsedPropertySets;
-
-	for (int32 i = 0; i < InAttributes.Num(); ++i)
-	{
-		const FItemAttribute& A = InAttributes[i];
-		const FItemAttribute* Next = (i + 1 < InAttributes.Num()) ? &InAttributes[i + 1] : nullptr;
-
-		if (A.Key.Equals(TEXT("Name"), ESearchCase::IgnoreCase) &&
-			Next && Next->Key.Equals(TEXT("Name"), ESearchCase::IgnoreCase))
-		{
-			CurrentPropertySet = A.Value;
-			continue;
-		}
-		if (A.Key.Equals(TEXT("Name"), ESearchCase::IgnoreCase) &&
-			Next && IsValueKey(Next->Key))
-		{
-			FItemAttribute pa;
-			pa.Key = A.Value;
-			pa.Value = Next->Value;
-			pa.PropertySet = CurrentPropertySet;
-
-			ParsedPropertySets.Add(MoveTemp(pa));
-			++i;
-			continue;
-		}
-	}
-
-	return ParsedPropertySets;
 }
 
 int64 UFragmentsUtils::GetIndexForLocalId(const Model* InModelRef, int64 LocalId)

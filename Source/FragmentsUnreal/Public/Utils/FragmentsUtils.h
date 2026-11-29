@@ -271,6 +271,10 @@ struct FItemAttribute
 	UPROPERTY(BlueprintReadOnly, Category = "Fragments")
 	int64 TypeHash;
 
+	/** IFC type of the value, such as IFCLABEL, when the file names it. Files that store a numeric code fill TypeHash instead. */
+	UPROPERTY(BlueprintReadOnly, Category = "Fragments")
+	FString ValueType;
+
 	/** True when this row was inherited from the element's type. */
 	UPROPERTY(BlueprintReadOnly, Category = "Fragments")
 	bool bFromType = false;
@@ -617,10 +621,8 @@ public:
 
 	/** Indexes an FFragmentItem hierarchy by LocalId (iterative, includes Root). */
 	static void BuildLocalIdToItemMap(FFragmentItem& Root, TMap<int64, FFragmentItem*>& OutMap);
-	static TArray<FItemAttribute> ParsePropertySets(const TArray<FItemAttribute>& InAttributes);
 
 private:
-	static bool IsValueKey(const FString& Key);
 	static FTransform BuildFromXY(const FVector& XIn, const FVector& YIn, const FVector& PostCm);
 	static FTransform BuildFromXZ(const FVector& XIn, const FVector& ZIn, const FVector& PostCm);
 

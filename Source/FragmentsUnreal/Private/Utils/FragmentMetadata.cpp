@@ -156,18 +156,42 @@ namespace
 		{
 			return false;
 		}
-		for (const FItemAttribute& Attribute : Attributes)
+		if (const FItemAttribute* ValueAttribute = UE::Fragments::Metadata::FindPropertyValue(Attributes))
 		{
-			if (Attribute.Key.Equals(TEXT("Name"), ESearchCase::IgnoreCase))
-			{
-				continue;
-			}
-			OutRow.Value = Attribute.Value.Left(MaxPropertyValueChars);
-			OutRow.TypeHash = Attribute.TypeHash;
-			break;
+			OutRow.Value = ValueAttribute->Value.Left(MaxPropertyValueChars);
+			OutRow.TypeHash = ValueAttribute->TypeHash;
+			OutRow.ValueType = ValueAttribute->ValueType;
 		}
 		return true;
 	}
+}
+
+const FItemAttribute* UE::Fragments::Metadata::FindPropertyValue(const TArray<FItemAttribute>& Attributes)
+{
+	// Every IFC value attribute ends in Value or Values: NominalValue, AreaValue, EnumerationValues, UpperBoundValue.
+	for (const FItemAttribute& Attribute : Attributes)
+	{
+		if (Attribute.Key.EndsWith(TEXT("Value"), ESearchCase::IgnoreCase)
+			|| Attribute.Key.EndsWith(TEXT("Values"), ESearchCase::IgnoreCase))
+		{
+			return &Attribute;
+		}
+	}
+
+	// A Description often comes before the value, so position alone would show the description.
+	for (const FItemAttribute& Attribute : Attributes)
+	{
+		const FString& Key = Attribute.Key;
+		if (!Key.Equals(TEXT("Name"), ESearchCase::IgnoreCase)
+			&& !Key.Equals(TEXT("Description"), ESearchCase::IgnoreCase)
+			&& !Key.Equals(TEXT("Specification"), ESearchCase::IgnoreCase)
+			&& !Key.Equals(TEXT("Formula"), ESearchCase::IgnoreCase)
+			&& !Key.Equals(TEXT("Unit"), ESearchCase::IgnoreCase))
+		{
+			return &Attribute;
+		}
+	}
+	return nullptr;
 }
 
 UE::Fragments::Metadata::FGatheredElement UE::Fragments::Metadata::Gather(UFragmentModelWrapper* Wrapper, int64 LocalId)

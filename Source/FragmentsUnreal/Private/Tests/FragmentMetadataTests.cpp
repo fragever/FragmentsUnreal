@@ -68,6 +68,63 @@ bool FFragmentTupleParserTest::RunTest(const FString& Parameters)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFragmentPropertyValueTest,
+	"FragmentsUnreal.Metadata.PropertyValue",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FFragmentPropertyValueTest::RunTest(const FString& Parameters)
+{
+	auto Row = [](const TCHAR* Key, const TCHAR* Value)
+	{
+		return FItemAttribute(Key, Value, FString(), 0);
+	};
+	auto PickedValue = [](const TArray<FItemAttribute>& Attributes)
+	{
+		const FItemAttribute* Picked = UE::Fragments::Metadata::FindPropertyValue(Attributes);
+		return Picked ? Picked->Value : FString(TEXT("<none>"));
+	};
+
+	// Ifc4_SampleHouse door 10993, BaseQuantities: the description is stored before the value.
+	TestEqual(TEXT("quantity skips its description"),
+		PickedValue({ Row(TEXT("Name"), TEXT("Area")), Row(TEXT("Description"), TEXT("area measured in geometry")), Row(TEXT("AreaValue"), TEXT("4.9462127188431")) }),
+		FString(TEXT("4.9462127188431")));
+	TestEqual(TEXT("empty description is skipped"),
+		PickedValue({ Row(TEXT("Name"), TEXT("Height")), Row(TEXT("Description"), TEXT("")), Row(TEXT("LengthValue"), TEXT("2110")) }),
+		FString(TEXT("2110")));
+	TestEqual(TEXT("property skips its description"),
+		PickedValue({ Row(TEXT("Name"), TEXT("IsExternal")), Row(TEXT("Description"), TEXT("note")), Row(TEXT("NominalValue"), TEXT("true")) }),
+		FString(TEXT("true")));
+	TestEqual(TEXT("value before name"),
+		PickedValue({ Row(TEXT("NominalValue"), TEXT("x")), Row(TEXT("Name"), TEXT("n")) }),
+		FString(TEXT("x")));
+	TestEqual(TEXT("enumerated value"),
+		PickedValue({ Row(TEXT("Name"), TEXT("Status")), Row(TEXT("EnumerationValues"), TEXT("[\"NEW\"]")) }),
+		FString(TEXT("[\"NEW\"]")));
+	TestEqual(TEXT("unknown value attribute falls back to position"),
+		PickedValue({ Row(TEXT("Name"), TEXT("Curve")), Row(TEXT("Description"), TEXT("d")), Row(TEXT("Expression"), TEXT("f(x)")) }),
+		FString(TEXT("f(x)")));
+	TestEqual(TEXT("description alone is not a value"),
+		PickedValue({ Row(TEXT("Name"), TEXT("Empty")), Row(TEXT("Description"), TEXT("d")), Row(TEXT("Unit"), TEXT("mm")) }),
+		FString(TEXT("<none>")));
+
+	// Newer files name the IFC type, older ones store a numeric code.
+	flatbuffers::FlatBufferBuilder Builder;
+	TArray<flatbuffers::Offset<flatbuffers::String>> Tuples;
+	Tuples.Add(Builder.CreateString("[\"Name\",\"Door\",\"IFCLABEL\"]"));
+	Tuples.Add(Builder.CreateString("[\"Height\",2110,3258342251]"));
+	Builder.Finish(CreateAttribute(Builder, Builder.CreateVector(Tuples.GetData(), static_cast<size_t>(Tuples.Num()))));
+	const TArray<FItemAttribute> Parsed = UFragmentsUtils::ParseItemAttribute(flatbuffers::GetRoot<Attribute>(Builder.GetBufferPointer()));
+	if (TestEqual(TEXT("both tuples parse"), Parsed.Num(), 2))
+	{
+		TestEqual(TEXT("text type is kept"), Parsed[0].ValueType, FString(TEXT("IFCLABEL")));
+		TestEqual(TEXT("text type has no code"), Parsed[0].TypeHash, static_cast<int64>(0));
+		TestEqual(TEXT("numeric type code is kept"), Parsed[1].TypeHash, static_cast<int64>(3258342251LL));
+		TestTrue(TEXT("numeric type has no name"), Parsed[1].ValueType.IsEmpty());
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FFragmentPropertyWalkTest,
 	"FragmentsUnreal.Metadata.PropertyWalk",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
