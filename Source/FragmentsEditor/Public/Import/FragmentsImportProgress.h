@@ -22,6 +22,9 @@ public:
 
 	/** Start showing progress for a model whose ASYNC phase is about to begin. */
 	void BeginTracking(const FString& ModelGuid, const FString& DisplayName);
+	/** Pre-model conversion/read jobs supply their own progress and cannot be orphaned by spawn polling. */
+	void BeginExternalTracking(const FString& JobId, const FString& DisplayName);
+	void UpdateExternalTracking(const FString& JobId, float Fraction, const FText& Stage);
 
 	/** Finish a tracked model. */
 	void EndTracking(const FString& ModelGuid, bool bSuccess, const FString& ErrorMessage);
@@ -51,6 +54,7 @@ private:
 		FString DisplayName;
 		/** Consecutive polls this model was neither spawning nor queued. */
 		int32 MissedTicks = 0;
+		bool bExternal = false;
 	};
 
 	TMap<FString, FEntry> Entries;

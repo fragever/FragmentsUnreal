@@ -51,7 +51,7 @@ public:
 	virtual ~SFragmentsPanel() override;
 
 private:
-	/** Multi-select file dialog; imports each chosen .frag in turn. */
+	/** Multi-select IFC/Fragments dialog; queues conversion, reading and loading. */
 	FReply OnImportFragmentModelsClicked();
 	FReply OnBackClicked();
 	FReply OnCachedFragmentDetailsClicked(FString ModelGuid);
@@ -63,7 +63,7 @@ private:
 	/** Cancels every import while any is running; otherwise loads PathsForLoadAll. */
 	FReply OnLoadAllOrCancelImportsClicked();
 	int32 GetImportingCount() const;
-	/** Loads each file in turn; a batch gets one cancellable "Loading 3 of 47" dialog. */
+	/** Queues each file; rows and Cancel imports remain available throughout the batch. */
 	void LoadModelFiles(const TArray<FString>& Paths);
 	bool IsPanelInForeground() const;
 	UE::Fragments::PanelRules::EModelRowState GetRowState(const FString& ModelGuid) const;

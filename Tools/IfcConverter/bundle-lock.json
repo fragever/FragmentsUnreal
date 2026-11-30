@@ -1,0 +1,21 @@
+{
+  "bundleVersion": 1,
+  "targetSchema": "3.6.1",
+  "platform": "win32",
+  "architecture": "x64",
+  "node": {
+    "version": "24.15.0",
+    "archive": "node-v24.15.0-win-x64.zip",
+    "url": "https://nodejs.org/dist/v24.15.0/node-v24.15.0-win-x64.zip",
+    "sha256": "cc5149eabd53779ce1e7bdc5401643622d0c7e6800ade18928a767e940bb0e62",
+    "exeSha256": "3331e1ffe19874215472217c5e94f5a0c6d8e18c4ac7111d3937aa0ad5e9b4a5",
+    "checksumSource": "https://nodejs.org/en/blog/release/v24.15.0"
+  },
+  "webIfcSource": {
+    "version": "0.0.77",
+    "revision": "f26c4beef0a668ebdb180d2b95a94097a1e21cef",
+    "archive": "web-ifc-0.0.77-source.tar.gz",
+    "url": "https://codeload.github.com/ThatOpen/engine_web-ifc/tar.gz/f26c4beef0a668ebdb180d2b95a94097a1e21cef",
+    "sha256": "7055def94fbb1891d2d91f8d3582d5ebc30cc9d35762345b0862433ad92c0cbb"
+  }
+}

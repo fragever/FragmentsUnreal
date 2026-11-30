@@ -381,11 +381,25 @@ bool FFragmentCancelLeavesNoActorsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a cancel straight after the start leaves no Fragments actor"), CountFragmentActorsNotIn(Editor.World, Before), 0);
 
 	if (!TestTrue(TEXT("the import starts again"), Editor.Subsystem->LoadAndProcessFragmentForEditor(Source, EFragmentOriginMode::UseWorldOrigin, Error))) { return false; }
+	FString ImportedGuid;
+	for (const auto& Pair : Editor.Importer->GetFragmentModels()) if (Pair.Value->FragmentPath == Source) ImportedGuid = Pair.Key;
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.5f));
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Editor, Before, Source]()
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Editor, Before, Source, ImportedGuid]()
 	{
-		TestTrue(TEXT("Cancel all stops the running import"), Editor.Subsystem->CancelAllImports() >= 1);
-		TestEqual(TEXT("a cancel mid-spawn leaves no Fragments actor"), CountFragmentActorsNotIn(Editor.World, Before), 0);
+		if (Editor.Subsystem->IsModelImporting(ImportedGuid))
+		{
+			TestTrue(TEXT("Cancel all stops the running import"), Editor.Subsystem->CancelAllImports() >= 1);
+			TestEqual(TEXT("a cancel mid-spawn leaves no Fragments actor"), CountFragmentActorsNotIn(Editor.World, Before), 0);
+		}
+		else
+		{
+			// The editor now pumps imports even without realtime world timers. A
+			// small model can legitimately finish before this half-second observation.
+			TestEqual(TEXT("cancel leaves finished imports alone"), Editor.Subsystem->CancelAllImports(), 0);
+			TestTrue(TEXT("finished model remains loaded"), Editor.Subsystem->IsFragmentLoaded(ImportedGuid));
+			Editor.Subsystem->UnloadFragment(ImportedGuid);
+			TestEqual(TEXT("unloading the finished model removes its actors"), CountFragmentActorsNotIn(Editor.World, Before), 0);
+		}
 		IFileManager::Get().Delete(*Source);
 		return true;
 	}));

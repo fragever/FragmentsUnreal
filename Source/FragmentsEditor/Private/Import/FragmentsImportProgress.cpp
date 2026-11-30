@@ -75,6 +75,21 @@ bool FFragmentsImportProgress::CloseEntry(const FString& ModelGuid)
 	return true;
 }
 
+void FFragmentsImportProgress::BeginExternalTracking(const FString& JobId, const FString& DisplayName)
+{
+	BeginTracking(JobId, DisplayName);
+	if (FEntry* Entry = Entries.Find(JobId)) { Entry->bExternal = true; }
+}
+
+void FFragmentsImportProgress::UpdateExternalTracking(const FString& JobId, float Fraction, const FText& Stage)
+{
+	if (const FEntry* Entry = Entries.Find(JobId); Entry && Entry->bExternal && Entry->SinkId != 0)
+	{
+		Sink->UpdateProgress(Entry->SinkId, FMath::RoundToInt(FMath::Clamp(Fraction, 0.f, 1.f) * 1000.f), 1000,
+			FText::Format(NSLOCTEXT("FragmentsImportProgress", "JobStage", "{0}: {1}"), FText::FromString(Entry->DisplayName), Stage));
+	}
+}
+
 void FFragmentsImportProgress::EndTracking(
 	const FString& ModelGuid, bool bSuccess, const FString& ErrorMessage)
 {
@@ -98,7 +113,7 @@ void FFragmentsImportProgress::ReportFailure(const FString& ErrorMessage)
 		? LOCTEXT("ImportFailedNoDetail", "The import failed without reporting a reason. See the log.")
 		: FText::FromString(ErrorMessage);
 
-	Sink->ShowFailure(LOCTEXT("ImportFailedTitle", "Fragment import failed"), Detail);
+	Sink->ShowFailure(LOCTEXT("ImportFailedTitle", "Model import failed"), Detail);
 }
 
 void FFragmentsImportProgress::ReportCancelled(const TArray<FString>& ModelNames)
@@ -127,6 +142,7 @@ void FFragmentsImportProgress::PollWith(
 
 	for (TPair<FString, FEntry>& Pair : Entries)
 	{
+		if (Pair.Value.bExternal) { continue; }
 		const FFragmentImportProgressSnapshot Snapshot = SnapshotFor(Pair.Key);
 		FEntry& Entry = Pair.Value;
 

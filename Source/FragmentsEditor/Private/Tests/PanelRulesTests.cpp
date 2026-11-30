@@ -114,6 +114,15 @@ bool FFragmentPanelListedModelsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("three rows: a reimport is not listed twice"), Listed.Num(), 3);
 	TestTrue(TEXT("cached models first, then the new import"),
 		Listed.Num() == 3 && Listed[0].Guid == TEXT("A") && Listed[1].Guid == TEXT("B") && Listed[2].Guid == TEXT("C"));
+	FFragmentsCachedModel Existing = Make(TEXT("model-guid")); Existing.Path = TEXT("C:/Models/wall.frag"); Existing.Alias = TEXT("Wall alias");
+	FFragmentsCachedModel Job = Make(TEXT("job-id")); Job.Path = Existing.Path;
+	const auto Reloading = ListedModels({Existing}, {Job});
+	TestEqual(TEXT("a queued reload replaces its cached row"), Reloading.Num(), 1);
+	if (Reloading.Num())
+	{
+		TestEqual(TEXT("queued row uses the cancellable job ID"), Reloading[0].Guid, Job.Guid);
+		TestEqual(TEXT("queued row retains the user's alias"), Reloading[0].Alias, Existing.Alias);
+	}
 	return true;
 }
 

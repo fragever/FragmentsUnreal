@@ -63,6 +63,14 @@ namespace UE::Fragments::PanelRules
 		TArray<FFragmentsCachedModel> Listed = Cached;
 		for (const FFragmentsCachedModel& Model : Importing)
 		{
+			// A queued reload has a job ID before the file's real model GUID is known.
+			if (FFragmentsCachedModel* SameSource = Listed.FindByPredicate([&Model](const FFragmentsCachedModel& Existing)
+				{ return !Model.Path.IsEmpty() && Existing.Guid != Model.Guid && FPaths::IsSamePath(Existing.Path, Model.Path); }))
+			{
+				const FString Alias = SameSource->Alias;
+				*SameSource = Model; SameSource->Alias = Alias;
+				continue;
+			}
 			if (!Listed.ContainsByPredicate([&Model](const FFragmentsCachedModel& Existing) { return Existing.Guid == Model.Guid; }))
 			{
 				Listed.Add(Model);

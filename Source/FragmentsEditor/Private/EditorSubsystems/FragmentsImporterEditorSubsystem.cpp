@@ -29,6 +29,53 @@ static TAutoConsoleVariable<int32> CVarReimportOnMapOpen(
 
 const FString UFragmentsImporterEditorSubsystem::CacheSlotName(TEXT("FragmentsEditorImportedModels"));
 
+FString UFragmentsImporterEditorSubsystem::QueueModelImport(const FString& Path, EFragmentOriginMode Mode, FString& Error)
+{
+	if (!ImportQueue) { Error = TEXT("Editor import queue is not initialized."); ReportImportFailure(Error); return FString(); }
+	const FString Id = ImportQueue->Enqueue(Path, Mode, Error);
+	if (Id.IsEmpty()) ReportImportFailure(Error);
+	return Id;
+}
+
+bool UFragmentsImporterEditorSubsystem::IsModelImporting(const FString& Id) const
+{
+	return PendingCacheEntries.Contains(Id) || (ImportQueue && ImportQueue->Contains(Id));
+}
+
+int32 UFragmentsImporterEditorSubsystem::GetImportingCount() const
+{
+	int32 Count = ImportQueue ? ImportQueue->Num() : 0;
+	for (const auto& Pair : PendingCacheEntries) if (!ImportQueue || !ImportQueue->OwnsModel(Pair.Key)) ++Count;
+	return Count;
+}
+
+void UFragmentsImporterEditorSubsystem::GetImportingModels(TArray<FFragmentsCachedModel>& Out) const
+{
+	Out.Reset();
+	for (const auto& Pair : PendingCacheEntries) if (!ImportQueue || !ImportQueue->OwnsModel(Pair.Key)) Out.Add(Pair.Value);
+	if (ImportQueue)
+	{
+		TArray<FFragmentsEditorImportJob> Jobs; ImportQueue->GetJobs(Jobs);
+		for (const auto& Job : Jobs)
+		{
+			FFragmentsCachedModel Entry;
+			Entry.Guid = Job.Id; Entry.Path = Job.SourcePath;
+			Out.Add(MoveTemp(Entry));
+		}
+	}
+}
+
+bool UFragmentsImporterEditorSubsystem::LoadQueuedFragment(FFragmentsEditorImportJob& Job, TArray<uint8>&& Bytes, FString& Error)
+{
+	if (!Importer || !GetEditorWorld()) { Error = TEXT("Editor world is no longer available."); return false; }
+	FFragmentLoadOptions Options; Options.OriginMode = Job.OriginMode;
+	Job.ModelGuid = Importer->LoadFragmentFromBuffer(MoveTemp(Bytes), Job.FragmentPath, Options);
+	FragmentModels = Importer->GetFragmentModels();
+	if (Job.ModelGuid.IsEmpty()) { Error = TEXT("Failed to build the converted model."); return false; }
+	return StartLoadedFragmentForEditor(Job.ModelGuid, Job.FragmentPath, Job.OriginMode, Error, false,
+		Job.SourcePath.EndsWith(TEXT(".ifc"), ESearchCase::IgnoreCase) ? Job.SourcePath : FString());
+}
+
 FString UFragmentsImporterEditorSubsystem::LoadFragment(
 	const FString& FragPath,
 	EFragmentOriginMode OriginMode)
@@ -101,6 +148,18 @@ bool UFragmentsImporterEditorSubsystem::LoadAndProcessFragmentForEditor(const FS
 	{
 		return FailImport(TEXT("Failed to load fragment file."));
 	}
+	return StartLoadedFragmentForEditor(ModelGuid, FragPath, OriginMode, OutErrorMessage);
+}
+
+bool UFragmentsImporterEditorSubsystem::StartLoadedFragmentForEditor(const FString& ModelGuid, const FString& FragPath,
+	EFragmentOriginMode OriginMode, FString& OutErrorMessage, bool bTrackProgress, const FString& IfcSourcePath)
+{
+	auto FailImport = [this, &OutErrorMessage, bTrackProgress](const TCHAR* Message)
+	{
+		OutErrorMessage = Message;
+		if (bTrackProgress) ReportImportFailure(OutErrorMessage);
+		return false;
+	};
 	ImportOriginModes.Add(ModelGuid, OriginMode);
 
 	UFragmentModelWrapper* const* WrapperPtr = FragmentModels.Find(ModelGuid);
@@ -111,22 +170,21 @@ bool UFragmentsImporterEditorSubsystem::LoadAndProcessFragmentForEditor(const FS
 
 	FFragmentsCachedModel PendingEntry;
 	PendingEntry.Path = FragPath;
+	PendingEntry.IfcSourcePath = IfcSourcePath;
 	PendingEntry.Guid = ModelGuid;
 	PendingEntry.SamplesCount = CountSamplesRecursive((*WrapperPtr)->GetModelItemRef());
 	PendingEntry.Alias = TEXT("");
 	PendingCacheEntries.Add(ModelGuid, PendingEntry);
 	ModelImportStarted.Broadcast(ModelGuid);
+	// A listener may cancel the operation or replace the map synchronously.
+	if (!PendingCacheEntries.Contains(ModelGuid)) return true;
 
 	if (AFragment* ExistingRoot = FindExistingModelActorInEditorWorld(ModelGuid))
 	{
 		if (IsValid(ExistingRoot) && ExistingRoot->IsHISMEnabled() && ExistingRoot->GetBuckets().Num() > 0)
 		{
 			BindExistingModelForEditor(ModelGuid, ExistingRoot);
-			AddOrUpdateCachedModel(PendingEntry);
-			SaveCache();
-			PendingCacheEntries.Remove(ModelGuid);
-			FinalizeImportedModel(ModelGuid);
-			ProcessLoadedFragmentComplete.Broadcast(true, TEXT(""), ModelGuid);
+			HandleProcessLoadedFragmentComplete(true, TEXT(""), ModelGuid);
 			return true;
 		}
 	}
@@ -155,7 +213,7 @@ bool UFragmentsImporterEditorSubsystem::LoadAndProcessFragmentForEditor(const FS
 	DynamicCallback.BindDynamic(this, &UFragmentsImporterEditorSubsystem::HandleProcessLoadedFragmentComplete);
 
 	// Start progress tracking when the import begins.
-	GetImportProgress().BeginTracking(ModelGuid, FPaths::GetBaseFilename(FragPath));
+	if (bTrackProgress) GetImportProgress().BeginTracking(ModelGuid, FPaths::GetBaseFilename(FragPath));
 
 	ProcessLoadedFragment(ModelGuid, OwnerRef, false, DynamicCallback, nullptr);
 	return true;
@@ -163,6 +221,8 @@ bool UFragmentsImporterEditorSubsystem::LoadAndProcessFragmentForEditor(const FS
 
 void UFragmentsImporterEditorSubsystem::UnloadFragment(const FString& ModelGuid)
 {
+	FString CancelledName;
+	if (ImportQueue && ImportQueue->Cancel(ModelGuid, CancelledName)) return;
 	// Cancel progress without reporting a failure.
 	GetImportProgress().CancelTracking(ModelGuid);
 
@@ -311,6 +371,7 @@ const TArray<FFragmentsCachedModel>& UFragmentsImporterEditorSubsystem::GetCache
 
 bool UFragmentsImporterEditorSubsystem::CancelImportQuietly(const FString& ModelGuid, FString& OutModelName)
 {
+	if (ImportQueue && ImportQueue->Cancel(ModelGuid, OutModelName)) return true;
 	const FFragmentsCachedModel* Pending = PendingCacheEntries.Find(ModelGuid);
 	if (!Pending)
 	{
@@ -339,6 +400,11 @@ int32 UFragmentsImporterEditorSubsystem::CancelAllImports()
 {
 	TArray<FString> Importing;
 	PendingCacheEntries.GetKeys(Importing);   // collected first: each cancel removes its entry
+	if (ImportQueue)
+	{
+		TArray<FFragmentsEditorImportJob> Jobs; ImportQueue->GetJobs(Jobs);
+		for (const auto& Job : Jobs) { Importing.Remove(Job.ModelGuid); Importing.Add(Job.Id); }
+	}
 
 	TArray<FString> CancelledNames;
 	for (const FString& ModelGuid : Importing)
@@ -356,6 +422,12 @@ int32 UFragmentsImporterEditorSubsystem::CancelAllImports()
 int32 UFragmentsImporterEditorSubsystem::ClearLevelModels()
 {
 	TSet<FString> Removed;
+	if (ImportQueue)
+	{
+		TArray<FFragmentsEditorImportJob> Jobs; ImportQueue->GetJobs(Jobs);
+		for (const auto& Job : Jobs) Removed.Add(Job.Id);
+		ImportQueue->CancelAll();
+	}
 
 	// Imports first and quietly: a cancel unloads the model, and a "cancelled" notice for a clear the user asked for would only be noise.
 	TArray<FString> Importing;
@@ -509,6 +581,7 @@ void UFragmentsImporterEditorSubsystem::Initialize(FSubsystemCollectionBase& Col
 	Super::Initialize(Collection);
 
 	Importer = NewObject<UFragmentsImporter>(this);
+	ImportQueue = MakeUnique<FFragmentsEditorImportQueue>(*this);
 	LoadCache();
 
 	FWorldDelegates::OnWorldCleanup.AddUObject(this, &UFragmentsImporterEditorSubsystem::OnWorldCleanup);
@@ -525,6 +598,7 @@ void UFragmentsImporterEditorSubsystem::Initialize(FSubsystemCollectionBase& Col
 
 void UFragmentsImporterEditorSubsystem::Deinitialize()
 {
+	ImportQueue.Reset();
 	// Destroying the tracker ends every surviving entry at the sink.
 	ImportProgress.Reset();
 
@@ -637,8 +711,14 @@ void UFragmentsImporterEditorSubsystem::HandleModelRootDeleted(const FString& Mo
 
 void UFragmentsImporterEditorSubsystem::HandleProcessLoadedFragmentComplete(bool bSuccess, const FString& ErrorMessage, const FString& ModelGuid)
 {
+	if (ModelGuid.IsEmpty() && ImportQueue)
+	{
+		const FString ActiveGuid = ImportQueue->StreamingModelGuid();
+		if (!ActiveGuid.IsEmpty()) { HandleProcessLoadedFragmentComplete(bSuccess, ErrorMessage, ActiveGuid); return; }
+	}
 	// Before the cache write and the broadcast: EndTracking is what removes the status-bar entry and, on failure, raises the toast carrying ErrorMessage.
-	GetImportProgress().EndTracking(ModelGuid, bSuccess, ErrorMessage);
+	const bool bQueued = ImportQueue && ImportQueue->OwnsModel(ModelGuid);
+	if (!bQueued) GetImportProgress().EndTracking(ModelGuid, bSuccess, ErrorMessage);
 
 	if (bSuccess)
 	{
@@ -658,6 +738,7 @@ void UFragmentsImporterEditorSubsystem::HandleProcessLoadedFragmentComplete(bool
 	}
 
 	PendingCacheEntries.Remove(ModelGuid);
+	if (bQueued) ImportQueue->CompleteModel(ModelGuid, bSuccess, ErrorMessage);
 	ProcessLoadedFragmentComplete.Broadcast(bSuccess, ErrorMessage, ModelGuid);
 }
 
@@ -712,6 +793,7 @@ bool UFragmentsImporterEditorSubsystem::SelectModelInViewport(const FString& Mod
 
 FText UFragmentsImporterEditorSubsystem::GetImportStageText(const FString& ModelGuid) const
 {
+	if (ImportQueue && ImportQueue->Contains(ModelGuid)) return ImportQueue->StageText(ModelGuid);
 	if (!Importer || !IsModelImporting(ModelGuid))
 	{
 		return FText::GetEmpty();
@@ -728,14 +810,30 @@ FText UFragmentsImporterEditorSubsystem::GetImportStageText(const FString& Model
 
 void UFragmentsImporterEditorSubsystem::OnWorldCleanup(UWorld* World, bool, bool)
 {
+	if (World && World->WorldType == EWorldType::Editor && ImportQueue) ImportQueue->CancelAll();
 	if (Importer)
 	{
+		TArray<FString> Previous;
+		FragmentModels.GetKeys(Previous);
 		Importer->ReleaseRefToWorld(World);
+		// A new unsaved map does not broadcast OnMapOpened. Mirror the runtime's
+		// released map here too, otherwise the session-wide editor cache holds old wrappers.
+		FragmentModels = Importer->GetFragmentModels();
+		for (const FString& Guid : Previous)
+		{
+			if (FragmentModels.Contains(Guid)) continue;
+			GetImportProgress().CancelTracking(Guid);
+			PendingCacheEntries.Remove(Guid);
+			ImportOwners.Remove(Guid);
+			ImportOriginModes.Remove(Guid);
+			ModelUnloaded.Broadcast(Guid);
+		}
 	}
 }
 
 void UFragmentsImporterEditorSubsystem::OnMapOpened(const FString&, bool)
 {
+	if (ImportQueue) ImportQueue->CancelAll();
 	TArray<FString> UnloadedGuids;
 	if (Importer)
 	{
@@ -856,8 +954,10 @@ void UFragmentsImporterEditorSubsystem::AddOrUpdateCachedModel(const FFragmentsC
 		if (ImportedModel.Guid == CacheEntry.Guid)
 		{
 			const FString ExistingAlias = ImportedModel.Alias;
+			const FString ExistingIfcSource = ImportedModel.Path == CacheEntry.Path ? ImportedModel.IfcSourcePath : FString();
 			ImportedModel = CacheEntry;
 			ImportedModel.Alias = ExistingAlias;
+			if (ImportedModel.IfcSourcePath.IsEmpty()) ImportedModel.IfcSourcePath = ExistingIfcSource;
 			return;
 		}
 	}
