@@ -26,4 +26,6 @@ namespace FragmentSchema
 {
 	FRAGMENTSUNREAL_API EFragmentSchemaFormat Identify(const uint8* Data, size_t Size);
 	FRAGMENTSUNREAL_API const TCHAR* Name(EFragmentSchemaFormat Format);
+	/** Strict pinned exporter check for editor IFC conversion, including shared wire layouts. */
+	FRAGMENTSUNREAL_API bool VerifyIfc361(const uint8* Data, size_t Size);
 }

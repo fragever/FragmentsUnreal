@@ -99,4 +99,11 @@ const TCHAR* Name(EFragmentSchemaFormat Format)
 	default: return TEXT("invalid or unsupported schema");
 	}
 }
+
+bool VerifyIfc361(const uint8* Data, size_t Size)
+{
+	const EFragmentSchemaFormat Format = Identify(Data, Size);
+	return (Format == EFragmentSchemaFormat::Fragments361 || Format == EFragmentSchemaFormat::Shared) &&
+		Verify<Fragments361::Model>(Data, Size);
+}
 }

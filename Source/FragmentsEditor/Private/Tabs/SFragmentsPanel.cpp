@@ -177,12 +177,12 @@ void SFragmentsPanel::Construct(const FArguments& InArgs)
 							.HAlign(HAlign_Center)
 							.VAlign(VAlign_Center)
 							.ContentPadding(FMargin(8.f, 0.f))
-							.ToolTipText(LOCTEXT("ImportModelsTooltip", "Choose one or more .frag files to import"))
+							.ToolTipText(LOCTEXT("ImportModelsTooltip", "Choose IFC or Fragments files to import"))
 							.OnClicked(this, &SFragmentsPanel::OnImportFragmentModelsClicked)
 							[
 								SNew(STextBlock)
 								.TextStyle(Style, "Fragments.Text.Button")
-								.Text(LOCTEXT("ImportModelsButton", "Import Fragment Models..."))
+								.Text(LOCTEXT("ImportModelsButton", "Import Models..."))
 							]
 						]
 					]
@@ -878,10 +878,10 @@ FReply SFragmentsPanel::OnImportFragmentModelsClicked()
 	TArray<FString> Files;
 	const bool bSelected = DesktopPlatform->OpenFileDialog(
 		ParentWindowHandle,
-		LOCTEXT("ImportModelsDialogTitle", "Import Fragment Models").ToString(),
+		LOCTEXT("ImportModelsDialogTitle", "Import IFC or Fragment Models").ToString(),
 		DefaultPath,
 		TEXT(""),
-		TEXT("Fragment files (*.frag)|*.frag|All files (*.*)|*.*"),
+		TEXT("IFC and Fragment files (*.ifc;*.frag)|*.ifc;*.frag|IFC files (*.ifc)|*.ifc|Fragment files (*.frag)|*.frag"),
 		EFileDialogFlags::Multiple,
 		Files);
 	if (!bSelected || Files.Num() == 0)
@@ -942,7 +942,7 @@ FReply SFragmentsPanel::OnCachedFragmentDetailsClicked(FString ModelGuid)
 	}
 
 	FString ErrorMessage;
-	Subsystem->LoadAndProcessFragmentForEditor(CachedModel.Path, GetSelectedOriginMode(), ErrorMessage);
+	Subsystem->QueueModelImport(CachedModel.Path, GetSelectedOriginMode(), ErrorMessage);
 
 	return FReply::Handled();
 }
@@ -973,7 +973,7 @@ FReply SFragmentsPanel::OnReimportCachedFragmentClicked(FString ModelGuid)
 	Subsystem->UnloadFragment(ModelGuid);
 
 	FString ErrorMessage;
-	Subsystem->LoadAndProcessFragmentForEditor(CachedModel.Path, GetSelectedOriginMode(), ErrorMessage);
+	Subsystem->QueueModelImport(CachedModel.Path, GetSelectedOriginMode(), ErrorMessage);
 
 	return FReply::Handled();
 }
@@ -1036,29 +1036,11 @@ void SFragmentsPanel::LoadModelFiles(const TArray<FString>& Paths)
 		return;
 	}
 
-	// Each file is parsed here, blocking, before it streams in over the following frames.
-	TOptional<FScopedSlowTask> Batch;
-	if (Paths.Num() > 1)
-	{
-		Batch.Emplace(static_cast<float>(Paths.Num()), LOCTEXT("LoadingModelsTask", "Loading models"));
-		Batch->MakeDialog(/*bShowCancelButton=*/true);
-	}
-
 	for (int32 Index = 0; Index < Paths.Num(); ++Index)
 	{
-		if (Batch.IsSet())
-		{
-			if (Batch->ShouldCancel())
-			{
-				Subsystem->ReportLoadingStopped(Paths.Num() - Index);
-				break;
-			}
-			Batch->EnterProgressFrame(1.f, UE::Fragments::PanelRules::MultiLoadProgressText(Index, Paths.Num(), Paths[Index]));
-		}
-
 		// A failure raises its own notification and does not stop the rest.
 		FString ErrorMessage;
-		Subsystem->LoadAndProcessFragmentForEditor(Paths[Index], GetSelectedOriginMode(), ErrorMessage);
+		Subsystem->QueueModelImport(Paths[Index], GetSelectedOriginMode(), ErrorMessage);
 	}
 }
 
@@ -1181,7 +1163,12 @@ void SFragmentsPanel::AddCachedFragmentRow(const FFragmentsCachedModel& CachedMo
 				[
 					SNew(STextBlock)
 					.TextStyle(Style, "Fragments.Text.Small")
-					.Text(Details)
+					.Text_Lambda([this, Guid, Details]()
+					{
+						if (const auto* Subsystem = ImporterSubsystem(); Subsystem && Subsystem->IsModelImporting(Guid))
+							return Subsystem->GetImportStageText(Guid);
+						return Details;
+					})
 				]
 			]
 
@@ -1349,7 +1336,11 @@ TSharedRef<SWidget> SFragmentsPanel::MakeRowMenu(FString ModelGuid, FString Sour
 			FSlateIcon(AppStyleSet, "Icons.Search"),
 			FUIAction(FExecuteAction::CreateSP(this, &SFragmentsPanel::SelectInViewport, ModelGuid, /*bFrameCamera=*/true)));
 		Menu.AddMenuSeparator();
-		Menu.AddMenuEntry(LOCTEXT("MenuReimport", "Reimport"), LOCTEXT("MenuReimportTip", "Unload and import this model again from its file"),
+		FFragmentsCachedModel SourceModel;
+		const auto* Subsystem = ImporterSubsystem();
+		const bool bConvertedIfc = Subsystem && Subsystem->GetCachedModelByGuid(ModelGuid, SourceModel) && !SourceModel.IfcSourcePath.IsEmpty();
+		Menu.AddMenuEntry(bConvertedIfc ? LOCTEXT("MenuReloadConverted", "Reload converted model") : LOCTEXT("MenuReimport", "Reimport"),
+			bConvertedIfc ? LOCTEXT("MenuReloadConvertedTip", "Reload the saved Fragments file. To convert a changed IFC, import that IFC again.") : LOCTEXT("MenuReimportTip", "Unload and import this model again from its file"),
 			FSlateIcon(StyleSet, "Fragments.Icon.Reimport"),
 			FUIAction(FExecuteAction::CreateLambda([this, ModelGuid]() { OnReimportCachedFragmentClicked(ModelGuid); }), IfSourceExists));
 		Menu.AddMenuEntry(LOCTEXT("MenuRemove", "Remove"), LOCTEXT("MenuRemoveTip", "Remove from the level; the model stays in this list"),

@@ -14,6 +14,7 @@
 #include "Spatial/FragmentProxyTiers.h"
 #include "Spatial/FragmentTriMeshCook.h"
 #include "StaticMeshResources.h"
+#include "UObject/Package.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFragCellMerge, Log, All);
 

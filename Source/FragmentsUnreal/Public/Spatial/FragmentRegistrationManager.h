@@ -5,6 +5,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ConvexVolume.h"
 #include "UObject/NoExportTypes.h"
 #include "Utils/FragmentCellPartition.h"
 #include "Selection/FragmentSelectionTypes.h"
@@ -15,6 +16,7 @@ class AFragment;
 class UFragmentModelWrapper;
 class UHierarchicalInstancedStaticMeshComponent;
 class UStaticMeshComponent;
+class UStaticMesh;
 struct FHitResult;
 
 /** Per-cell LOD state for the cell-merge state machine. */

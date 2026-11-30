@@ -6,6 +6,7 @@
 #include "Utils/FragmentsUtils.h"
 #include "Utils/FragmentsLog.h"
 #include "Fragment/Fragment.h"
+#include "Engine/World.h"
 #include "Serialization/JsonSerializer.h"
 
 FTransform UFragmentsUtils::MakeTransform(const Transform* FragmentsTransform, bool bIsLocalTransform, bool bIsRootCoordinates)

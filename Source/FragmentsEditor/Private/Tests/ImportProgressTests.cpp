@@ -268,6 +268,19 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FFragmentImportProgressLifecycleTest::RunTest(const FString& Parameters)
 {
+	{
+		TSharedRef<FRecordingSink> Sink = MakeShared<FRecordingSink>();
+		FFragmentsImportProgress Progress(Sink);
+		Progress.BeginExternalTracking(TEXT("ifc-job"), TEXT("Wall"));
+		for (int32 Tick = 0; Tick < 30; ++Tick)
+			Progress.PollWith([](const FString&) { return FFragmentImportProgressSnapshot(); });
+		TestEqual(TEXT("IFC progress survives before a model GUID exists"), Progress.GetTrackedCount(), 1);
+		Progress.UpdateExternalTracking(TEXT("ifc-job"), 0.25f, FText::FromString(TEXT("Converting")));
+		TestEqual(TEXT("external progress reaches the sink"), Sink->Updates.Num(), 1);
+		if (Sink->Updates.Num()) TestEqual(TEXT("external progress reports its fraction"), Sink->Updates[0].Value, 250);
+		Progress.CancelTracking(TEXT("ifc-job"));
+		TestEqual(TEXT("cancel closes the external progress entry"), Progress.GetTrackedCount(), 0);
+	}
 	// Success: progress opens, updates, and ends with NO failure notification.
 	{
 		TSharedRef<FRecordingSink> Sink = MakeShared<FRecordingSink>();

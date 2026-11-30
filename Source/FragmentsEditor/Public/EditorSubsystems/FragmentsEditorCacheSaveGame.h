@@ -14,6 +14,10 @@ struct FRAGMENTSEDITOR_API FFragmentsCachedModel
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Fragments")
 	FString Path;
 
+	/** Original IFC, when Path is an editor-generated Fragments file. Reload still uses Path. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Fragments")
+	FString IfcSourcePath;
+
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Fragments")
 	FString Guid;
 

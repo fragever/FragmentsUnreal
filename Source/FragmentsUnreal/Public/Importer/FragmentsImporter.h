@@ -226,6 +226,8 @@ public:
 #if WITH_EDITOR
 	/** Read-only picture of ForModelGuid's place in the chunked-spawn pipeline, for progress UI. */
 	FFragmentImportProgressSnapshot GetImportProgressSnapshot(const FString& ForModelGuid) const;
+	/** Editor subsystem pumps only this importer's work when viewport world timers are idle. */
+	void TickEditorImport();
 #endif // WITH_EDITOR
 
 	/** Cost-gated drain of PendingMeshFinalizes against the frame budget. */
@@ -599,6 +601,8 @@ private:
 
 	// Per-frame tick for the registration streaming path (called by timer).
 	void TickRegistrationStreaming();
+	uint64 LastEditorSpawnFrame = MAX_uint64;
+	uint64 LastEditorRegistrationFrame = MAX_uint64;
 
 	// Extract geometry from shell representation
 	void ExtractShellGeometry(

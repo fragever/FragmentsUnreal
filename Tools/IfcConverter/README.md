@@ -1,8 +1,9 @@
 # IFC import delivery plan
 
 The intended workflow is: select an IFC in Unreal, convert locally to a supported
-Fragments file, and feed the result into the existing import pipeline. This first
-implementation is a developer proof, with no editor UI or runtime distribution.
+Fragments file, and feed the result into the existing import pipeline. The current
+implementation provides a conversion proof, a standalone Win64 distribution and
+direct IFC selection with queued conversion/loading in Unreal Editor.
 
 | Phase | Deliverable / exit condition | Estimated engineering days |
 | --- | --- | --- |
@@ -16,10 +17,192 @@ Total initial estimate: 12–20 engineering days for Win64 Editor import. Packag
 applications accepting new IFC files are separate scope. Estimates will be revised
 after representative-model testing; completing this proof is not release readiness.
 
+## Phase 2: standalone Win64 bundle
+
+Build from PowerShell in the plugin root. This uses the verified Node archive's
+own npm, so the build script does not require Node or npm on PATH:
+
+```powershell
+.\Tools\IfcConverter\Build-Bundle.ps1
+.\Tools\IfcConverter\Test-Bundle.ps1
+```
+
+The first build downloads Node and corresponding web-ifc source from the URLs
+and SHA-256 pins in `bundle-lock.json`, then runs `npm ci --ignore-scripts` against
+the committed package lock. Subsequent builds can use `-Offline` with the populated
+download/npm caches under `Intermediate/IfcConverterBundle`. Existing output
+directories are never replaced; use a new `-OutputDirectory` to rebuild elsewhere,
+or move the prior generated bundle before rebuilding the default location.
+
+The generated directory is intentionally ignored by Git:
+
+```text
+Binaries/ThirdParty/IfcConverter/Win64/
+  node.exe
+  Convert.cmd
+  bundle-manifest.json
+  THIRD_PARTY_NOTICES.txt
+  app/
+    launch.mjs, convert.mjs, verify-bundle.mjs
+    package.json, package-lock.json, bundle-lock.json
+    node_modules/
+  Licenses/
+  Sources/web-ifc-0.0.77-source.tar.gz
+```
+
+To convert without any installed Node/npm or internet connection, run:
+
+```powershell
+.\Binaries\ThirdParty\IfcConverter\Win64\Convert.cmd --input C:/Models/building.ifc --output C:/Models/building.frag
+```
+
+The launcher finds its own runtime and app relative to its location and clears
+host `NODE_OPTIONS` and `NODE_PATH`. The phase 3 native service launches
+`node.exe app/launch.mjs` using absolute paths and a clean Node environment.
+The entry point verifies the full file inventory before conversion, including
+the pinned executable, WASM, dependencies, licenses and source archive. Missing,
+unexpected or modified files fail before the importer is loaded. Hashes detect
+packaging mistakes/drift; this is not a signed or tamper-resistant distribution.
+The bundled manifest is not an independent trust anchor.
+
+The runtime is pinned to **Node 24.15.0 for Windows x64**, matching the proof's
+tested version. Deliberate upgrades must update the download and executable hashes
+and rerun these checks. The Node LICENSE includes notices for Node's dependencies;
+all eight npm dependency licenses are retained. The Fragments npm tarball omits
+its license, so its upstream MIT text is supplied from the plugin's already pinned
+3.6.1 schema baseline. The full, unmodified web-ifc source archive corresponds to
+the `gitHead` published in npm metadata for 0.0.77 and is included locally, with
+source URLs and license terms in `THIRD_PARTY_NOTICES.txt`.
+
+The initial bundle occupies approximately **324 MiB unpacked**, including about
+146 MiB for the full compressed upstream source archive. It retains the complete
+npm packages; no import pruning or minification is applied in this phase. This
+size is converter distribution overhead, separate from converted model sizes.
+
+### Release packaging gate
+
+Use the wrapper below from the plugin root to prepare/check the bundle, stage a
+clean plugin source tree, run Unreal's `BuildPlugin`, and test the packaged result:
+
+```powershell
+.\Tools\IfcConverter\Package-Plugin.ps1 -EngineDirectory 'C:/Program Files/Epic Games/UE_5.7' -OutputDirectory 'C:/Releases/FragmentsUnreal-UE57'
+```
+
+`-OutputDirectory` must not already exist: Unreal's packager otherwise clears it.
+Choose a short output path; the wrapper rejects paths that would exceed Unreal's
+260-character build-action limit after its nested host-project directories are added.
+The default builds the Win64 editor and game targets. `-EditorOnly` is available
+for an editor-only package check; it is not a full prebuilt release. The generated
+source/host workspaces remain under `Intermediate/IfcConverterBundle` for diagnosis.
+The wrapper avoids copying developer caches or recursively copying an output
+directory nested inside the original checkout.
+
+`Config/FilterPlugin.ini` explicitly retains the complete converter subtree in
+plugin packages, including JS, WASM and license/source material. This is plugin
+distribution packaging; staging a converter into a packaged game is separate scope.
+Calling `BuildPlugin` directly still requires preparing the bundle first and
+running `Test-Bundle.ps1 -BundleDirectory <packaged-plugin>/Binaries/ThirdParty/IfcConverter/Win64`
+afterward. The wrapper makes these checks mandatory for its own release path.
+
+The distribution test copies the bundle to a fresh Unicode/space-containing
+location, runs from another working directory with an empty PATH and blocked
+network APIs, converts the known wall in raw and compressed form, and checks the
+version and properties. It also exercises `Convert.cmd` with a host preload
+setting and rejects missing WASM, changed converter code and missing source
+material. Cleanup is restricted to the unique workspace created by that test.
+
+### Phase 2 validation — 2026-11-29
+
+- A fresh bundle build succeeded using `-Offline` and the populated caches.
+- Both the source bundle and the actual Unreal-packaged bundle passed all nine
+  distribution checks above. Each contains 1,869 inventoried files, totalling
+  339,554,297 bytes before the inventory JSON itself.
+- Unreal 5.7.4 `BuildPlugin -TargetPlatforms=Win64` succeeded for Development Editor,
+  Development game and Shipping game. The verified package is locally available
+  at `Intermediate/P2Final`; the summary is
+  `Intermediate/IfcConverterBundle/phase2-results.json`.
+- Clean game builds exposed existing missing includes for queues, world/mesh/material
+  types, package types, convex volumes and file helpers. Those includes were added
+  explicitly; rendering/import logic was not changed. Existing Chaos and Slate
+  deprecation warnings remain.
+
+Phase 2 is complete for this Win64/UE 5.7.4 build. Other Unreal versions and
+representative-model viewport behavior still require their phase 5 checks.
+
+## Phase 3: direct editor import
+
+In Windows Editor, open **Window → Fragments Viewer**, click **Import Models...**
+and select `.ifc`, `.frag`, or a mixed batch. Source checkouts need the phase 2
+bundle preparation and a Development Editor build first. Restart the editor after
+building updated modules.
+
+- Each selection immediately receives a job ID and a cancellable list row.
+- Jobs run one at a time through conversion, background file reading/verification,
+  and the existing paced geometry pipeline. A failed file does not stop the batch.
+- IFC conversion launches the bundled Node executable directly, without a shell
+  or browser, in a hidden process. A private child environment removes host Node
+  preload/module settings; the editor's environment is unchanged. Standard handles
+  are isolated and a Windows job object owns the converter and its descendants.
+- Progress moves from queued, to preparing/converting IFC, to reading/verifying,
+  to loading geometry. The row's cancel button and **Cancel imports** stop pending
+  and active operations. Map changes and editor shutdown also cancel the queue.
+- Cancelling kills the converter, discards unfinished reads and removes only the
+  operation's own generated directory. A disk read already in flight finishes
+  privately; the next job waits for it to drain. Worker results never call UObjects
+  or populate a different world after cancellation. Shutdown waits for worker code
+  to finish before unloading the module.
+- Conversion must emit protocol-v1 JSONL completion and exit successfully. Native
+  loading checks the producer manifest and strict 3.6.1 wire schema too. Conversion
+  timeout is configurable with `r.Fragments.Editor.IfcTimeoutSeconds` (default 600).
+- The editor pumps importer work independently of viewport realtime/world timers.
+  Frame guards prevent duplicate work when normal world timers run as well. Game
+  world ticking and packaged-game IFC support are unchanged.
+
+Successful conversions remain under `Saved/Fragments/IfcImports/<job-id>/` in the
+project, together with their conversion manifests. The cache entry retains the
+original IFC path, while the model actor continues to reference its derived `.frag`.
+Reopening a level loads that generated file. **Reload converted model** reloads
+the derived file; it does not reconvert the original IFC. Import a changed IFC
+again to create a new conversion.
+
+This phase does not provide content-addressed cache reuse, portable/cooked model
+assets, automatic regeneration after deleting Saved, or IFC revision/override
+reconciliation. Those are phase 4. Reading, decompression and pre-validation run
+off the game thread; UObject construction and hierarchy/sample grouping still use
+the existing game-thread loader and can cause a brief hitch for large models.
+
+The end-to-end test is
+`FragmentsUnreal.Editor.IfcImport.EndToEndAndCancellation`. It uses the original IFC4
+wall fixture to verify conversion, actual native geometry loading, element GUID
+and property queries, duplicate selection, queued/active cancellation, failure
+continuation and new-map cleanup. It creates disposable unsaved maps and restores
+the imported-model cache afterward; run it in a dedicated test editor process.
+The tiny IFC fixture is included in plugin packages for this test. This is not a
+visual-fidelity test for representative buildings or a packaged-game conversion test.
+
+### Phase 3 validation — 2026-11-29
+
+On Windows with Unreal 5.7.4, the complete `FragmentsUnreal` automation suite
+passed all 174 tests (155 clean successes, 19 successes with warnings, zero
+failures). The final queue-drain adjustment also passed the dedicated IFC
+end-to-end test. Reports are under `Intermediate/IfcEditorPhase3/ReportVerified`
+and `Intermediate/IfcEditorPhase3/FinalQueueReport`. The IFC test ran with invalid
+host Node preload settings to exercise the private converter environment.
+
+The actual editor panel and mixed IFC/Fragments file picker were checked manually.
+The final clean Win64 plugin package built Development Editor, Development game
+and Shipping game successfully. Both its source and packaged converter passed
+all nine distribution checks. The package is under `Intermediate/P3Ready` and
+contains the editor test's IFC fixture. Existing Chaos/Slate deprecation warnings
+remain; IFC conversion is still editor-only.
+Representative-building appearance, large-model responsiveness, other engine
+versions and non-Windows platforms remain outside this validation.
+
 ## Phase 1 tools
 
-Install a supported Node.js runtime (22 or newer). This is a development prerequisite
-until phase 2 bundles one. From this directory:
+To run the source CLI and its tests directly, install a supported Node.js runtime
+(22 or newer). This prerequisite applies to source-tool development; end users can
+use the self-contained bundle above. From this directory:
 
 ```powershell
 npm.cmd ci --ignore-scripts --no-audit --no-fund
@@ -138,15 +321,13 @@ prove every face survived. Inspect the affected profiles and rendered appearance
 before release. The report is `Intermediate/IfcProof/UnrealReportFinal/index.json`.
 
 The headless conversion/import proof is complete for these IFC4 inputs. Large
-models, IFC2x3/IFC4.3, visual fidelity and distribution remain unverified.
+models, IFC2x3/IFC4.3 and visual fidelity remain unverified. Distribution is tested
+separately by the phase 2 bundle and packaging checks above.
 
 ## Remaining decisions
 
-- Phase 2: runtime version, redistribution layout and dependency notices. The
-  converter uses MIT Fragments, MIT Three.js and MPL-2.0 web-ifc; retain their
-  respective licenses and required distribution material.
-- Phase 3: process IPC, timeout and cancellation policy; avoid blocking file parsing
-  in the current editor path; represent a job before a model GUID exists.
+- Release upkeep: periodically review the pinned runtime/dependencies and rerun
+  bundle, packaging and representative-model checks before changing their versions.
 - Phase 4: derived-file persistence and cooking, model identity across conversions,
   missing source recovery and overrides when IFC element IDs change.
 - Phase 5: representative IFC2x3/IFC4/IFC4.3 coverage, units and global coordinates,
@@ -155,5 +336,6 @@ models, IFC2x3/IFC4.3, visual fidelity and distribution remain unverified.
 Complete files are published using same-directory hard links with no replacement.
 Phase 1 therefore requires a filesystem supporting hard links (normally NTFS on
 Win64); abrupt termination can leave temporary files or a file without a manifest.
-Phase 3/4 must add managed job cleanup and treat outputs without a verified manifest
-as incomplete. No cache reuse or cancellation protocol is implemented yet.
+The phase 3 editor queue provides managed cleanup and rejects incomplete outputs.
+Standalone CLI users remain responsible for interrupted-job cleanup. Reusable
+conversion caching is planned for phase 4.

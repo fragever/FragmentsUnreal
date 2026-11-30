@@ -9,6 +9,7 @@
 #include "EditorSubsystem.h"
 #include "EditorSubsystems/FragmentsEditorCacheSaveGame.h"
 #include "Import/FragmentsImportProgress.h"
+#include "Import/FragmentsEditorImportQueue.h"
 #include "Importer/FragmentsImporter.h"
 #include "Utils/FragmentsUtils.h"
 #include "FragmentsImporterEditorSubsystem.generated.h"
@@ -16,7 +17,7 @@
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnEditorProcessLoadedFragmentComplete, bool /*bSuccess*/, const FString& /*ErrorMessage*/, const FString& /*ModelGuid*/);
 /** A model left the scene: panel Remove, Reimport's unload, a viewport delete of its root, or a map change. */
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnEditorModelUnloaded, const FString& /*ModelGuid*/);
-/** An import has parsed its file and started streaming the model in. */
+/** A queued job or parsed model became visible to the panel; the ID may precede a model GUID. */
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnEditorModelImportStarted, const FString& /*ModelGuid*/);
 
 class UFragmentOverrideState;
@@ -28,6 +29,9 @@ class FRAGMENTSEDITOR_API UFragmentsImporterEditorSubsystem : public UEditorSubs
 	GENERATED_BODY()
 
 public:
+	/** Queue .ifc or .frag without a modal loading dialog. Returns a cancellable job ID. */
+	UFUNCTION(BlueprintCallable, Category = "Fragments|Editor")
+	FString QueueModelImport(const FString& SourcePath, EFragmentOriginMode OriginMode, FString& OutErrorMessage);
 
 	UFUNCTION(BlueprintCallable, Category = "Fragments|Editor")
 	FString LoadFragment(const FString& FragPath,
@@ -108,9 +112,9 @@ public:
 	FOnEditorModelImportStarted& OnModelImportStarted() { return ModelImportStarted; }
 
 	/** True from the moment an import parses the model until it finishes, fails or is unloaded. */
-	bool IsModelImporting(const FString& ModelGuid) const { return PendingCacheEntries.Contains(ModelGuid); }
+	bool IsModelImporting(const FString& ModelGuid) const;
 
-	int32 GetImportingCount() const { return PendingCacheEntries.Num(); }
+	int32 GetImportingCount() const;
 
 	/** Stops one import, wherever it is -- streaming in, or waiting its turn -- and unloads the model, as if it had never been imported. */
 	bool CancelImport(const FString& ModelGuid);
@@ -130,7 +134,7 @@ public:
 #endif
 
 	/** The cache entries of imports still running -- for a first import, the only record of it. */
-	void GetImportingModels(TArray<FFragmentsCachedModel>& OutModels) const { PendingCacheEntries.GenerateValueArray(OutModels); }
+	void GetImportingModels(TArray<FFragmentsCachedModel>& OutModels) const;
 	UFragmentsImporter* GetImporter() const { return Importer; }
 
 	/** Reimport every saved model root in World from its source. */
@@ -151,6 +155,12 @@ protected:
 	virtual void Deinitialize() override;
 
 private:
+	friend class FFragmentsEditorImportQueue;
+	/** Queue has already read and verified bytes; UObject construction remains on the game thread. */
+	bool LoadQueuedFragment(FFragmentsEditorImportJob& Job, TArray<uint8>&& Bytes, FString& Error);
+	bool StartLoadedFragmentForEditor(const FString& ModelGuid, const FString& FragPath,
+		EFragmentOriginMode OriginMode, FString& OutErrorMessage, bool bTrackProgress = true, const FString& IfcSourcePath = FString());
+	TUniquePtr<FFragmentsEditorImportQueue> ImportQueue;
 
 	UFUNCTION()
 	void HandleProcessLoadedFragmentComplete(bool bSuccess, const FString& ErrorMessage, const FString& ModelGuid);

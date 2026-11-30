@@ -7,6 +7,7 @@
 #include "Fragment/Fragment.h"
 #include "Importer/FragmentOverrides.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Utils/FragmentsLog.h"
 #include "Utils/FragmentsUtils.h"
 

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/World.h"
 #include "UObject/WeakObjectPtr.h"
 #include "HAL/CriticalSection.h"
 #include "Tasks/Task.h"

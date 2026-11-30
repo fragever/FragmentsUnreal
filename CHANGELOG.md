@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+- Direct IFC import in Windows Editor through **Import Models...**, using the
+  bundled That Open Fragments 3.6.1 converter and local web-ifc/WASM.
+- A shared IFC/Fragments editor queue with background conversion and file
+  reading, progress, individual/batch cancellation, timeout and map-change cleanup.
+- Importer work continues with non-realtime editor viewports. New unsaved maps
+  also clear stale editor model registrations.
+- Reproducible Win64 converter packaging with a pinned Node runtime, file
+  inventory, dependency licenses and corresponding web-ifc source material.
+- Generated IFC conversions currently remain under `Saved/Fragments/IfcImports`.
+  Cache reuse, portable/cooked assets and IFC revision reconciliation are planned
+  separately. IFC conversion inside packaged applications is not included.
+
 ## [1.0.0] - 2026-10-23
 
 Initial open-source release.

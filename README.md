@@ -41,18 +41,18 @@
 
 ---
 
-Convert an IFC model to a `.frag` file, drop it into your level, and FragmentsUnreal builds it in the background while the game keeps running. Repeated elements like windows and columns become instanced meshes. Far away, a building is one simple shell. Up close, every element is there, and you can click it to read its IFC properties.
+Import an IFC directly in the Windows editor, or load an existing `.frag` file. FragmentsUnreal converts IFC locally with the pinned That Open 3.6.1 converter, then builds the model in the background. Repeated elements like windows and columns become instanced meshes. Far away, a building is one simple shell. Up close, every element is there, and you can click it to read its IFC properties.
 
-Everything works from Blueprint, in the editor and in a packaged game. No Nanite required.
+Fragments loading works from Blueprint, in the editor and in a packaged game. IFC conversion currently runs in Windows Editor only. No Nanite required.
 
 ## Quick start
 
 1. Download the zip for your engine version from the [latest release](https://github.com/fragever/FragmentsUnreal/releases/latest).
 2. Unzip it into `[YourProject]/Plugins/`, so the path is `Plugins/FragmentsUnreal/FragmentsUnreal.uplugin`.
 3. Open the project and enable **FragmentsUnreal** in Edit → Plugins.
-4. Open **Window → Fragments Viewer**, pick a `.frag` file and click **Load Fragment**.
+4. Open **Window → Fragments Viewer**, click **Import Models...** and select one or more `.ifc` or `.frag` files.
 
-That's it. The prebuilt zips work in Blueprint-only projects, with no C++ to build. Don't have a `.frag` yet? Open your `.ifc` in the [FragmentsUnreal Viewer](https://www.fragmentsunreal.dev/viewer/) and download one.
+The Win64 converter bundle works without installing Node.js or accessing the internet. Source checkouts need `Tools/IfcConverter/Build-Bundle.ps1` once before IFC import; see the [converter guide](Tools/IfcConverter/README.md). Queued and active imports show progress and can be cancelled individually or together.
 
 ## Gallery
 
@@ -91,7 +91,9 @@ Pick the zip that matches your engine version: a build for one version won't loa
 
 ## Getting a .frag file
 
-FragmentsUnreal reads `.frag`, not `.ifc`. To convert an IFC model:
+The Windows editor converts `.ifc` automatically when selected in **Import Models...**. Generated files are retained in the project's `Saved/Fragments/IfcImports` directory and reused when the saved level reloads. Keep that directory available: portable model assets and conversion cache management are planned separately. **Reload converted model** reloads the generated `.frag`; to convert an edited IFC, import that IFC again.
+
+For external conversion or preparing files for the existing runtime `.frag` importer:
 
 - **[FragmentsUnreal Viewer](https://www.fragmentsunreal.dev/viewer/)**: open your `.ifc` in the browser, check it, and download the `.frag`. The file is processed in your browser and never uploaded.
 - **[ifc2frag](https://github.com/fragever/ifc2frag)**: the viewer's source, if you want to run it locally (`npm install`, then `npm run dev`).
@@ -106,12 +108,12 @@ The [documentation site](https://www.fragmentsunreal.dev/docs/) covers installat
 - **Unreal Engine**: 5.4 and later. Prebuilt zips for 5.4, 5.5, 5.6, 5.7 and 5.8.
 - **Platforms**: Windows (Win64). libtess2 libraries for Android ARM64 are included.
 - **Engine plugins**: ProceduralMeshComponent and GeometryScripting (the plugin enables them).
-- **Third-party**: FlatBuffers and libtess2, both bundled. Nothing else to install.
+- **Third-party**: FlatBuffers and libtess2 are bundled. Win64 IFC editor releases additionally bundle Node.js, That Open Fragments 3.6.1 and web-ifc 0.0.77, with their licenses and source material.
 - **Fragments files**: the original legacy schema and the schema in `@thatopen/fragments` 3.6.1 are supported, including modern exports made before face IDs were added. Raw and zlib-compressed files use the same loader. The Output Log reports the detected schema after decompression; files containing only shared fields are reported as ambiguous rather than assigned a guessed package version.
 
 ## Limits
 
-- **IFC needs converting first.** The plugin reads `.frag` only. The [Viewer](https://www.fragmentsunreal.dev/viewer/) converts in a few clicks.
+- **IFC conversion is Windows Editor only.** Packaged applications continue to load `.frag` files. Importing a changed IFC creates a new conversion; preserving overrides across IFC updates and managing a reusable conversion cache are planned separately.
 - **Movie Render Queue can start before models finish loading.** Raise the Engine Warm Up Count for now. See [#1](https://github.com/fragever/FragmentsUnreal/issues/1) and the [MRQ guide](https://www.fragmentsunreal.dev/docs/rendering-with-mrq).
 - **Packaged builds need two folders added to the cook** for material overrides and the plugin's own materials. See [#3](https://github.com/fragever/FragmentsUnreal/issues/3).
 - **Very large cities can hitch while their far shells finish building.** See [#5](https://github.com/fragever/FragmentsUnreal/issues/5).

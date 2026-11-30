@@ -2,6 +2,9 @@
 
 #include "Importer/FragmentsImporter.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/FileHelper.h"
 #include "TimerManager.h"
 #include "Misc/ScopeExit.h"
 #include "Serialization/JsonSerializer.h"
@@ -2421,6 +2424,11 @@ void UFragmentsImporter::ShutdownCellMerges()
 
 void UFragmentsImporter::TickRegistrationStreaming()
 {
+	if (UWorld* World = ResolveModelWorld(); World && World->WorldType == EWorldType::Editor)
+	{
+		if (LastEditorRegistrationFrame == GFrameCounter) return;
+		LastEditorRegistrationFrame = GFrameCounter;
+	}
 	// Per-frame tick for the registration streaming path.
 	NewMeshCreationsThisFrame = 0;
 
@@ -3002,6 +3010,11 @@ void UFragmentsImporter::ProcessResolvedHISMItem(FPendingHISMItem&& Item, UStati
 
 void UFragmentsImporter::ProcessHISMSpawnChunk()
 {
+	if (UWorld* World = ResolveModelWorld(); World && World->WorldType == EWorldType::Editor)
+	{
+		if (LastEditorSpawnFrame == GFrameCounter) return;
+		LastEditorSpawnFrame = GFrameCounter;
+	}
 	// Defer GC every spawn tick — prevents IncrementalPurgeGarbage from slicing into the frame (measured: 334 ms x 3 passes).
 	if (GEngine) { GEngine->DelayGarbageCollection(); }
 
@@ -5415,6 +5428,17 @@ UMaterialInstanceDynamic* UFragmentsImporter::GetPooledMaterial(uint8 R, uint8 G
 	MaterialPool.Add(Hash, NewMat);
 	return NewMat;
 }
+
+#if WITH_EDITOR
+void UFragmentsImporter::TickEditorImport()
+{
+	UWorld* World = ResolveModelWorld();
+	if (!World || World->WorldType != EWorldType::Editor) return;
+	// Per-frame guards also cover normal world-timer callbacks; no double work.
+	TickRegistrationStreaming();
+	if (bIsHISMChunkedSpawning) ProcessHISMSpawnChunk();
+}
+#endif
 
 void UFragmentsImporter::SuppressImportOverhead()
 {
