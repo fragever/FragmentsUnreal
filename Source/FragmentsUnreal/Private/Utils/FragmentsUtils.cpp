@@ -4,6 +4,7 @@
 
 
 #include "Utils/FragmentsUtils.h"
+#include "Engine/World.h"
 #include "Utils/FragmentsLog.h"
 #include "Fragment/Fragment.h"
 

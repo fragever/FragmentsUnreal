@@ -2,6 +2,7 @@
 
 #include "Importer/FragmentsImporter.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "TimerManager.h"
 #include "Engine/World.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
@@ -41,6 +42,8 @@
 #include "Algo/Reverse.h"
 #include "Fragment/Fragment.h"
 #include "Importer/FragmentModelWrapper.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/FileHelper.h"
 #include "UObject/SavePackage.h"
 #include "Misc/ScopedSlowTask.h"
 #include "Spatial/FragmentRegistrationManager.h"

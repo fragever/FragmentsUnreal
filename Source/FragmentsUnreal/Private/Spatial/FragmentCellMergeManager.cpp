@@ -14,6 +14,7 @@
 #include "Spatial/FragmentProxyTiers.h"
 #include "Spatial/FragmentTriMeshCook.h"
 #include "StaticMeshResources.h"
+#include "UObject/Package.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFragCellMerge, Log, All);
 
@@ -268,6 +269,11 @@ FFragmentCellMergeManager::~FFragmentCellMergeManager()
 			     "WaitForAllMerges() should have been called first."),
 			PendingByModel.Num());
 	}
+}
+
+void FFragmentCellMergeManager::SetOuterWorld(UWorld* InWorld)
+{
+	OuterWorld = InWorld;
 }
 
 void FFragmentCellMergeManager::EnqueueMerge(

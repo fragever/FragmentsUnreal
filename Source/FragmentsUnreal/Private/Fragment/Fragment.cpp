@@ -5,6 +5,7 @@
 #include "Fragment/Fragment.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "Engine/StaticMesh.h"
 #include "Importer/FragmentsImporterSubsystem.h"
 #include "Importer/FragmentsImporter.h"
 #include "Spatial/FragmentRegistrationManager.h"
