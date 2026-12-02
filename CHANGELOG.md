@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Packaging
+
+- libtess2 now compiles from `ThirdParty/libtess2/Source` through wrappers in
+  `Private/Tess2`, so the plugin builds for Linux and the web (Wasm) as well as
+  Win64. The prebuilt `tess2.lib` and `libtess2.a` are removed.
+- Two automation-test loops that Linux clang rejected are rewritten.
+
 ## [1.0.0] - 2026-10-23
 
 Initial open-source release.
