@@ -1,6 +1,7 @@
 // Copyright 2026 Jairo Andres Basto Picott and Arkoun Merchant
 
 #include "Importer/FragmentsImporter.h"
+#include "Utils/FragmentsLLM.h"
 #include "Engine/Engine.h"
 #include "TimerManager.h"
 #include "Engine/World.h"
@@ -509,6 +510,7 @@ bool UFragmentsImporter::ShouldLogFinalizeOutlier(float ElapsedMs, float Thresho
 
 void UFragmentsImporter::RunMeshFinalize(FPendingMeshFinalize& Payload)
 {
+	FRAG_MEM_SCOPE(FragMesh);
 	TRACE_CPUPROFILER_EVENT_SCOPE(Frag_RunMeshFinalize);
 	check(IsInGameThread());
 
@@ -1098,6 +1100,7 @@ bool UFragmentsImporter::ReadAndInflate(const FString& FragPath,
 	TArray<uint8>& OutDecompressed,
 	FString& OutError)
 {
+	FRAG_MEM_SCOPE(FragFile);
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_ReadAndInflate);
 
 	OutDecompressed.Reset();
@@ -1226,6 +1229,7 @@ FString UFragmentsImporter::LoadFragmentFromBuffer(TArray<uint8>&& Decompressed,
 	const FString& FragPath,
 	const FFragmentLoadOptions& Options)
 {
+	FRAG_MEM_SCOPE(FragParse);
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_LoadFragmentFromBuffer);
 	check(IsInGameThread());
 
@@ -1450,6 +1454,7 @@ void UFragmentsImporter::LoadFragmentAsyncNative(const FString& FragPath,
 	const FFragmentLoadOptions& Options,
 	TFunction<void(bool, const FString&, const FString&)> OnComplete)
 {
+	FRAG_MEM_SCOPE(FragFile);
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_LoadFragmentAsync);
 	check(IsInGameThread());
 
@@ -1524,6 +1529,7 @@ void UFragmentsImporter::LoadFragmentAsyncNative(const FString& FragPath,
 void UFragmentsImporter::ProcessLoadedFragment(const FString& InModelGuid, AActor* InOwnerRef, bool bInSaveMesh,
 	AFragment* BucketRoot, FOnProcessLoadedFragmentComplete OnComplete)
 {
+	FRAG_MEM_SCOPE(FragItems);
 	UE_LOG(LogFragments, Verbose, TEXT("ProcessLoadedFragment START - ModelGuid: %s, Owner: %p"), *InModelGuid, InOwnerRef);
 
 	// Check if model exists
@@ -1952,6 +1958,7 @@ void UFragmentsImporter::CollectPropertiesRecursive(
 	TSet<int64>& Visited,
 	TArray<FItemAttribute>& OutAttributes)
 {
+	FRAG_MEM_SCOPE(FragProperties);
 	if (!InModel || Visited.Contains(StartLocalId)) return;
 	Visited.Add(StartLocalId);
 
@@ -2254,6 +2261,7 @@ AFragment* UFragmentsImporter::SpawnFragmentModel(FFragmentItem InFragmentItem, 
 	bool bSaveMeshes, UFragmentModelWrapper* InWrapperRef,
 	AFragment* BucketRoot, int64 ParentFloorKey)
 {
+	FRAG_MEM_SCOPE(FragItems);
 	UE_LOG(LogFragments, Verbose, TEXT("SpawnFragmentModel Start - LocalId=%lld, Category=%s, Children=%d, Samples=%d, BucketRoot=%p"),
 		InFragmentItem.LocalId, *InFragmentItem.Category, InFragmentItem.FragmentChildren.Num(),
 		InFragmentItem.Samples.Num(), BucketRoot);
@@ -2581,6 +2589,7 @@ void UFragmentsImporter::ShutdownCellMerges()
 
 void UFragmentsImporter::TickRegistrationStreaming()
 {
+	FRAG_MEM_SCOPE(FragRegistration);
 	// Per-frame tick for the registration streaming path.
 	NewMeshCreationsThisFrame = 0;
 
@@ -2634,6 +2643,7 @@ void UFragmentsImporter::TickRegistrationStreaming()
 
 void UFragmentsImporter::BuildHISMSpawnQueue(const FFragmentItem& InItem, const FTransform& ParentWorldTransform, int64 ParentFloorKey)
 {
+	FRAG_MEM_SCOPE(FragHISM);
 	// Track floor changes for bucket keying
 	int64 CurrentFloorKey = ParentFloorKey;
 	if (InItem.Category.Equals(TEXT("IFCBUILDINGSTOREY"), ESearchCase::IgnoreCase))
@@ -2846,6 +2856,7 @@ bool UFragmentsImporter::ProcessApplyOverridesChunk()
 
 void UFragmentsImporter::FinalizeSingleHISMBucket(const FFragBucketKey& Key, const TArray<FPendingHISMItem>& Items)
 {
+	FRAG_MEM_SCOPE(FragHISM);
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_FinalizeBucket);
 	if (!CurrentBucketRoot || Items.Num() == 0) return;
 
@@ -3109,6 +3120,7 @@ void UFragmentsImporter::CompleteShellBuild(const FString& SamplePath, FShellBui
 
 void UFragmentsImporter::ProcessResolvedHISMItem(FPendingHISMItem&& Item, UStaticMesh* Mesh, UMaterialInterface* MatIF)
 {
+	FRAG_MEM_SCOPE(FragHISM);
 	check(IsInGameThread());
 
 	// Resolve THIS item's own model wrapper — never CurrentHISMWrapper.
@@ -3172,6 +3184,7 @@ void UFragmentsImporter::ProcessResolvedHISMItem(FPendingHISMItem&& Item, UStati
 
 void UFragmentsImporter::ProcessHISMSpawnChunk()
 {
+	FRAG_MEM_SCOPE(FragHISM);
 	// Defer GC every spawn tick — prevents IncrementalPurgeGarbage from slicing into the frame (measured: 334 ms x 3 passes).
 	if (GEngine) { GEngine->DelayGarbageCollection(); }
 
@@ -3569,6 +3582,7 @@ UStaticMesh* UFragmentsImporter::CommitToRenderData(
 	UMaterialInterface* Material,
 	const FString& ModelGuid)
 {
+	FRAG_MEM_SCOPE(FragMesh);
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_CommitToRenderData);
 	if (!MeshData.bIsValid || MeshData.Vertices.Num() == 0 || MeshData.Indices.Num() < 3)
 	{
@@ -3670,6 +3684,7 @@ void UFragmentsImporter::AttachRuntimeComplexCollision(
 	const FFragmentMeshData& MeshData,
 	const FString& ModelGuid)
 {
+	FRAG_MEM_SCOPE(FragCollision);
 	// Create triangle-mesh collision for HISMC line traces / click-to-select.
 	TArray<FVector3f> CollisionPositions;
 	CollisionPositions.Reserve(MeshData.Vertices.Num());
@@ -3710,6 +3725,7 @@ UStaticMesh* UFragmentsImporter::CommitToMeshDescription(
 	UMaterialInterface* Material,
 	const FString& ModelGuid)
 {
+	FRAG_MEM_SCOPE(FragMesh);
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_CommitToMeshDescription);
 	check(IsInGameThread());
 
@@ -3944,6 +3960,7 @@ void UFragmentsImporter::EnqueueProxyMeshBuild(
 	float ModelBoundsRadiusCm,
 	TFunction<void(UStaticMesh*)> OnComplete)
 {
+	FRAG_MEM_SCOPE(FragProxy);
 	check(IsInGameThread());
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_CommitProxyToRenderData);
 
@@ -4281,6 +4298,7 @@ void UFragmentsImporter::EnqueueShellMeshBuild(
 	FModelBufferPin BufferPin,
 	TFunction<void(FShellBuildResult&&)> OnComplete)
 {
+	FRAG_MEM_SCOPE(FragMesh);
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_EnqueueShellMeshBuild);
 	check(IsInGameThread());
 
@@ -4776,6 +4794,7 @@ void UFragmentsImporter::FlushProxyContributions(const FString& ModelGuid)
 
 void UFragmentsImporter::LaunchProxyContributionFlush(const FString& ModelGuid, AFragment* BucketRoot)
 {
+	FRAG_MEM_SCOPE(FragProxy);
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_LaunchProxyContributionFlush);
 	check(IsInGameThread());
 
@@ -4872,6 +4891,7 @@ void UFragmentsImporter::LaunchProxyContributionFlush(const FString& ModelGuid, 
 
 void UFragmentsImporter::FinalizeProxyMesh(const FString& ModelGuid, AFragment* BucketRoot)
 {
+	FRAG_MEM_SCOPE(FragProxy);
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_FinalizeProxyMesh);
 
 	// Always a no-op now, not the primary path.

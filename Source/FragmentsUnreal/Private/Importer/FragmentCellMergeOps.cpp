@@ -2,6 +2,7 @@
 
 
 #include "Importer/FragmentsImporter.h"
+#include "Utils/FragmentsLLM.h"
 #include "Importer/FragmentModelWrapper.h"
 #include "Spatial/FragmentRegistrationManager.h"
 #include "Spatial/FragmentCellCensus.h"
@@ -179,6 +180,7 @@ static int32 SnapshotCellMergeSources(
 
 void UFragmentsImporter::FinalizePartitionCells()
 {
+	FRAG_MEM_SCOPE(FragMerge);
 	if (!CurrentHISMWrapper) return;
 
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_CellPartition);
@@ -319,6 +321,7 @@ void UFragmentsImporter::LogCategoryFrequencyTable() const
 
 void UFragmentsImporter::EnqueueEagerCellMerges()
 {
+	FRAG_MEM_SCOPE(FragMerge);
 	// The wrapper has no ModelGuid field of its own — we use the importer's CurrentSpawningModelGuid (set in BuildHISMSpawnQueue) as the model handle.
 	if (!CurrentHISMWrapper) return;
 
@@ -396,6 +399,7 @@ void UFragmentsImporter::EnqueueOneCellMerge(
 	const TMap<FFragBucketKey, UHierarchicalInstancedStaticMeshComponent*>& Buckets,
 	float ModelBoundsRadiusCm)
 {
+	FRAG_MEM_SCOPE(FragMerge);
 	TArray<FMergeSource> Sources;
 	TArray<UMaterialInterface*> Materials;
 	const int32 Tris = SnapshotCellMergeSources(
@@ -524,6 +528,7 @@ void UFragmentsImporter::BeginCellMergeEnqueue()
 
 bool UFragmentsImporter::ProcessCellMergeEnqueueChunk()
 {
+	FRAG_MEM_SCOPE(FragMerge);
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_EnqueueCellMergesChunk);
 
 	// Resolve managers once per tick (cheap; avoids stale member pointers).

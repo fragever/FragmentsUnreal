@@ -1,5 +1,6 @@
 // Copyright 2026 Jairo Andres Basto Picott and Arkoun Merchant
 #include "Spatial/FragmentCellMergeManager.h"
+#include "Utils/FragmentsLLM.h"
 
 #include "Async/Async.h"
 #include "Chaos/TriangleMeshImplicitObject.h"
@@ -26,6 +27,7 @@ FragmentCellMerge::FMergeWorkerResult FragmentCellMerge::MergeMeshOnWorker(
 	float CollisionDecimateRatio,
 	float WeldToleranceCm)
 {
+	FRAG_MEM_SCOPE(FragMerge);
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragCellMerge_WorkerCook);
 
 	FMergeWorkerResult Result;
@@ -282,6 +284,7 @@ void FFragmentCellMergeManager::EnqueueMerge(
 	TFunction<void(UStaticMesh*)> Finalizer,
 	float WeldToleranceCm)
 {
+	FRAG_MEM_SCOPE(FragMerge);
 	check(IsInGameThread());
 
 	if (Sources.Num() == 0)

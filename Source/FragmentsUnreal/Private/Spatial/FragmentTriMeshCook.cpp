@@ -1,6 +1,7 @@
 // Copyright 2026 Jairo Andres Basto Picott and Arkoun Merchant
 
 #include "Spatial/FragmentTriMeshCook.h"
+#include "Utils/FragmentsLLM.h"
 
 #include "Chaos/TriangleMeshImplicitObject.h"
 #include "Chaos/Particles.h"
@@ -12,6 +13,7 @@ namespace FragmentTriMeshCook
     BuildTriMeshOnWorker(TArray<FVector3f> Positions, TArray<uint32> Indices)
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(FragTriMesh_CookOnWorker);
+        FRAG_MEM_SCOPE(FragCollision);
 
         if (Positions.Num() < 3 || Indices.Num() < 3 || (Indices.Num() % 3) != 0)
         {

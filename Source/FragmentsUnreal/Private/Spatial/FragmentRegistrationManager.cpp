@@ -1,6 +1,7 @@
 // Copyright 2026 Jairo Andres Basto Picott and Arkoun Merchant
 
 #include "Spatial/FragmentRegistrationManager.h"
+#include "Utils/FragmentsLLM.h"
 #include "Spatial/FragmentCollisionCook.h"
 #include "Fragment/Fragment.h"
 #include "Engine/GameViewportClient.h"
@@ -338,6 +339,7 @@ void UFragmentRegistrationManager::RebuildCellHISMCIndex(FModelRegistrationData&
 
 void UFragmentRegistrationManager::RegisterModel(AFragment* BucketRoot, bool bHasDeferredInteriors, UStaticMeshComponent* InProxyComponent, UFragmentModelWrapper* InWrapper)
 {
+	FRAG_MEM_SCOPE(FragRegistration);
 	if (!BucketRoot || !BucketRoot->bBucketRoot)
 	{
 		return;
@@ -862,6 +864,7 @@ void UFragmentRegistrationManager::ReleaseWorld(UWorld* World)
 
 void UFragmentRegistrationManager::RegisterNewComponents(AFragment* BucketRoot, UFragmentModelWrapper* InWrapper)
 {
+	FRAG_MEM_SCOPE(FragRegistration);
 	if (!BucketRoot || !BucketRoot->bBucketRoot) return;
 
 	// Find existing model data
@@ -1171,6 +1174,7 @@ bool UFragmentRegistrationManager::HasModelPromoteOverride(const FString& ModelG
 
 void UFragmentRegistrationManager::PromoteAllCellsForModel(const FString& ModelGuid)
 {
+	FRAG_MEM_SCOPE(FragRegistration);
 	FModelRegistrationData* Model = FindModelByGuid(ModelGuid);
 	if (!Model) return;
 
@@ -1290,6 +1294,7 @@ FFragmentCellHandle UFragmentRegistrationManager::MakeHandleForHISMC(
 void UFragmentRegistrationManager::UpdateRegistration(
 	TConstArrayView<FFragmentViewInfo> Views, UWorld* World, float CollisionCookBudgetOverrideMs)
 {
+	FRAG_MEM_SCOPE(FragRegistration);
 	// Empty is a no-op, NOT a cull-everything pass. See FragmentCellLodCombine.h.
 	if (Views.IsEmpty() || !World)
 	{
@@ -2103,6 +2108,7 @@ void UFragmentRegistrationManager::RestoreProxyInteractionState(const FString& M
 void UFragmentRegistrationManager::AttachMergedComponent(
 	const FString& ModelGuid, const FCellId& Cell, bool bShellSide, UStaticMesh* MergedMesh)
 {
+	FRAG_MEM_SCOPE(FragMerge);
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragRegMgr_AttachMergedComponent);
 	check(IsInGameThread());
 	if (!IsValid(MergedMesh)) return;
