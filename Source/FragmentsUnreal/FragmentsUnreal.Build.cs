@@ -52,7 +52,8 @@ public class FragmentsUnreal : ModuleRules
 				"SlateCore",
 				"Json",
 				"Chaos",
-				"ChaosCore"
+				"ChaosCore",
+				"RenderCore"   // ENQUEUE_RENDER_COMMAND: releasing runtime meshes' vertex CPU copies after upload
 			}
 			);
 		

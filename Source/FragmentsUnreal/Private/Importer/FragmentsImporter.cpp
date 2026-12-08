@@ -101,6 +101,34 @@ namespace
 	}
 }
 
+// UStaticMesh::BuildFromMeshDescription (StaticMesh.cpp, UE 5.7 to 5.9) builds the vertex buffers with CPU access
+// whatever FBuildMeshDescriptionsParams::bAllowCpuAccess says: that flag reaches the index buffer only. Every runtime mesh
+// built without CPU access (merged LOD1 cells, LOD2 proxies) therefore kept a CPU copy of its vertices after the upload.
+// Measured on a 375 Park import (UE 5.9 web build, phone path): 192 MB of a 656 MB heap. Nothing reads them afterwards:
+// collision is cooked from the parsed .frag data and the cell merges read only the LOD0 templates.
+static TAutoConsoleVariable<int32> CVarReleaseBuiltMeshCpuData(
+	TEXT("r.Fragments.ReleaseBuiltMeshCpuData"), 1,
+	TEXT("1 (default): free the vertex CPU copies of runtime-built meshes that did not ask for CPU access, right after their ")
+	TEXT("GPU upload. 0: keep them (engine behaviour)."),
+	ECVF_Default);
+
+namespace UE::Fragments::MeshCpu
+{
+	/** Frees the vertex CPU copies of RenderData's LODs on the render thread, after the RHI init already enqueued. */
+	static void ReleaseVertexCpuCopies(FStaticMeshRenderData* RenderData)
+	{
+		ENQUEUE_RENDER_COMMAND(FragReleaseVertexCpuCopies)([RenderData](FRHICommandListImmediate&)
+		{
+			for (FStaticMeshLODResources& LOD : RenderData->LODResources)
+			{
+				LOD.VertexBuffers.PositionVertexBuffer.CleanUp();
+				LOD.VertexBuffers.StaticMeshVertexBuffer.CleanUp();
+				LOD.VertexBuffers.ColorVertexBuffer.CleanUp();
+			}
+		});
+	}
+}
+
 // Cell partition CVars Consulted at import time only — set via config/commandline before import begins.
 static TAutoConsoleVariable<float> CVarCellSizeCm(
 	TEXT("r.Fragments.CellSizeCm"), 2000.0f,
@@ -495,6 +523,14 @@ void UFragmentsImporter::RunMeshFinalize(FPendingMeshFinalize& Payload)
 		M->RemoveFromRoot();
 		if (Payload.Finalizer) { Payload.Finalizer(nullptr); }
 		return;
+	}
+
+	// The build kept vertex CPU copies regardless of Params.bAllowCpuAccess (see CVarReleaseBuiltMeshCpuData). Runtime
+	// (transient) meshes only: a mesh the editor saves as an asset keeps the engine's behaviour.
+	if (!Payload.bNeedsCpuAccess && M->HasAnyFlags(RF_Transient)
+		&& CVarReleaseBuiltMeshCpuData.GetValueOnGameThread() != 0 && M->GetRenderData())
+	{
+		UE::Fragments::MeshCpu::ReleaseVertexCpuCopies(M->GetRenderData());
 	}
 
 	// Re-resolve each section's material index from the polygon group slot NAME we authored.
