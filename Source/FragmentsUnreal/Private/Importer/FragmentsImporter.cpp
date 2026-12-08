@@ -112,6 +112,15 @@ static TAutoConsoleVariable<int32> CVarReleaseBuiltMeshCpuData(
 	TEXT("GPU upload. 0: keep them (engine behaviour)."),
 	ECVF_Default);
 
+// A model's LOD0 template meshes keep CPU copies of their vertex buffers only so SnapshotCellMergeSources can read them
+// back, and every merge snapshots its sources when it is enqueued. Once a model's last finalize pass (shell, then any
+// deferred interiors) has enqueued its merges, the copies are dead weight: drawing uses the GPU buffers and click traces
+// use BodySetups cooked from the parsed .frag data. The index buffer's copy stays (its Discard is not exported).
+static TAutoConsoleVariable<int32> CVarReleaseTemplateCpuData(
+	TEXT("r.Fragments.ReleaseTemplateCpuData"), 1,
+	TEXT("1 (default): free a model's LOD0 template vertex CPU copies once all its cell merges are enqueued. 0: keep them."),
+	ECVF_Default);
+
 namespace UE::Fragments::MeshCpu
 {
 	/** Frees the vertex CPU copies of RenderData's LODs on the render thread, after the RHI init already enqueued. */
@@ -126,6 +135,35 @@ namespace UE::Fragments::MeshCpu
 				LOD.VertexBuffers.ColorVertexBuffer.CleanUp();
 			}
 		});
+	}
+
+	/** Frees the vertex CPU copies of ModelGuid's runtime template meshes in Cache; returns the meshes released, adds the bytes. */
+	static int32 ReleaseTemplatesForModel(const TMap<FString, UStaticMesh*>& Cache, const FString& ModelGuid, int64& OutBytes)
+	{
+		const FString GuidPrefix = FString::Printf(TEXT("/Game/Buildings/%s/"), *ModelGuid);
+		int32 Released = 0;
+		for (const TPair<FString, UStaticMesh*>& It : Cache)
+		{
+			UStaticMesh* Mesh = It.Value;
+			if (!It.Key.StartsWith(GuidPrefix) || !IsValid(Mesh) || !Mesh->HasAnyFlags(RF_Transient)
+				|| !Mesh->bAllowCPUAccess || !Mesh->GetRenderData())
+			{
+				continue;
+			}
+			FStaticMeshRenderData* RenderData = Mesh->GetRenderData();
+			for (const FStaticMeshLODResources& LOD : RenderData->LODResources)
+			{
+				OutBytes += int64(LOD.VertexBuffers.PositionVertexBuffer.GetNumVertices()) * LOD.VertexBuffers.PositionVertexBuffer.GetStride()
+					+ int64(LOD.VertexBuffers.StaticMeshVertexBuffer.GetResourceSize())
+					+ int64(LOD.VertexBuffers.ColorVertexBuffer.GetNumVertices()) * LOD.VertexBuffers.ColorVertexBuffer.GetStride();
+			}
+			// Engine code that reads CPU data (runtime physics cooking) checks this flag and leaves the mesh alone; so does
+			// SnapshotCellMergeSources.
+			Mesh->bAllowCPUAccess = false;
+			ReleaseVertexCpuCopies(RenderData);
+			++Released;
+		}
+		return Released;
 	}
 }
 
@@ -2705,6 +2743,16 @@ bool UFragmentsImporter::ProcessFinalizeBucketsChunk()
 void UFragmentsImporter::EndFinalizeHISMBuckets()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(FragImporter_EndFinalizeBuckets);
+
+	// This pass enqueued the model's merges; with no deferred interior pass still to come, its templates' CPU copies go.
+	if (CVarReleaseTemplateCpuData.GetValueOnGameThread() != 0 && !CurrentSpawningModelGuid.IsEmpty()
+		&& !DeferredInteriorQueues.Contains(CurrentSpawningModelGuid))
+	{
+		int64 Bytes = 0;
+		const int32 Released = UE::Fragments::MeshCpu::ReleaseTemplatesForModel(MeshCache, CurrentSpawningModelGuid, Bytes);
+		UE_LOG(LogFragments, Log, TEXT("[TemplateCpu] model %s: released the vertex CPU copies of %d template mesh(es), %.1f MB"),
+			*CurrentSpawningModelGuid, Released, double(Bytes) / (1024.0 * 1024.0));
+	}
 
 	// Cleanup only.
 	PendingBucketInstances.Empty();

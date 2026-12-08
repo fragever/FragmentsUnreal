@@ -99,6 +99,15 @@ static int32 SnapshotCellMergeSources(
 		const FStaticMeshLODResources& LOD = SrcMesh->GetRenderData()->LODResources[0];
 		const int32 NumVerts = LOD.VertexBuffers.PositionVertexBuffer.GetNumVertices();
 		if (NumVerts == 0) continue;
+		// A runtime template without CPU access has no vertex copy to read: its copy was released
+		// (r.Fragments.ReleaseTemplateCpuData / ReleaseBuiltMeshCpuData). CleanUp leaves GetVertexData() pointing at the freed
+		// storage, so the flag is the only safe test.
+		if (SrcMesh->HasAnyFlags(RF_Transient) && !SrcMesh->bAllowCPUAccess)
+		{
+			UE_LOG(LogFragments, Warning, TEXT("[TemplateCpu] merge source %s has no CPU copy; its instances are left out of the cell"),
+				*SrcMesh->GetName());
+			continue;
+		}
 
 		UMaterialInterface* ResolvedMat = nullptr;
 		if (Wrapper && Items.Num() > 0)
