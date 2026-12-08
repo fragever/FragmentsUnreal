@@ -1117,6 +1117,21 @@ bool UFragmentRegistrationManager::HasModelPromoteOverride(const FString& ModelG
 	return Model && Model->bPromoteOverride;
 }
 
+bool UFragmentRegistrationManager::PinModelCollision(const FString& ModelGuid)
+{
+	FModelRegistrationData* Model = FindModelByGuid(ModelGuid);
+	if (!Model) return false;
+	Model->bCollisionPinned = true;
+	return true;
+}
+
+bool UFragmentRegistrationManager::IsModelCollisionPinned(const FString& ModelGuid) const
+{
+	const FModelRegistrationData* Model =
+		const_cast<UFragmentRegistrationManager*>(this)->FindModelByGuid(ModelGuid);
+	return Model && Model->bCollisionPinned;
+}
+
 void UFragmentRegistrationManager::PromoteAllCellsForModel(const FString& ModelGuid)
 {
 	FRAG_MEM_SCOPE(FragRegistration);
@@ -1476,9 +1491,10 @@ void UFragmentRegistrationManager::UpdateRegistration(
 			else if (ModelData.bCollisionCooked)
 			{
 				// Out of the uncook distance: start the cooldown, then uncook when it runs out. A promoted model is being
-				// inspected and must stay clickable at any distance: never uncooked, a pending cooldown cancelled (#4).
+				// inspected and must stay clickable at any distance: never uncooked, a pending cooldown cancelled (#4). A pinned
+				// model is held the same way: its templates' CPU copies are gone, so its collision could not be cooked again.
 				const UE::Fragments::CollisionCook::EUncookStep Step = UE::Fragments::CollisionCook::NextUncookStep(
-					ModelData.bPromoteOverride, DistToBox, UncookPadding, ModelData.CollisionUncookEligibleTime, NowSeconds);
+					ModelData.bPromoteOverride || ModelData.bCollisionPinned, DistToBox, UncookPadding, ModelData.CollisionUncookEligibleTime, NowSeconds);
 				if (Step == UE::Fragments::CollisionCook::EUncookStep::StartCooldown)
 				{
 					ModelData.CollisionUncookEligibleTime = NowSeconds + CollisionCooldownSeconds;

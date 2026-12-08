@@ -151,6 +151,12 @@ namespace UE::Fragments::MeshCpu
 			{
 				continue;
 			}
+			// Its collision is not cooked right now (uncooked by distance, or a re-cook still in progress): the cook reads these
+			// copies, so they stay.
+			if (const UBodySetup* BodySetup = Mesh->GetBodySetup(); BodySetup && !BodySetup->bCreatedPhysicsMeshes)
+			{
+				continue;
+			}
 			FStaticMeshRenderData* RenderData = Mesh->GetRenderData();
 			for (const FStaticMeshLODResources& LOD : RenderData->LODResources)
 			{
@@ -2781,6 +2787,15 @@ void UFragmentsImporter::EndFinalizeHISMBuckets()
 		const int32 Released = UE::Fragments::MeshCpu::ReleaseTemplatesForModel(MeshCache, CurrentSpawningModelGuid, Bytes);
 		UE_LOG(LogFragments, Log, TEXT("[TemplateCpu] model %s: released the vertex CPU copies of %d template mesh(es), %.1f MB"),
 			*CurrentSpawningModelGuid, Released, double(Bytes) / (1024.0 * 1024.0));
+
+		// A released template's collision cannot be cooked again from the mesh, so the model must never be uncooked.
+		if (Released > 0)
+		{
+			if (UFragmentRegistrationManager* RegMgr = GetRegistrationManager())
+			{
+				RegMgr->PinModelCollision(CurrentSpawningModelGuid);
+			}
+		}
 	}
 
 	// Cleanup only.

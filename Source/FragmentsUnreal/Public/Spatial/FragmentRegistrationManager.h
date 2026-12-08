@@ -174,6 +174,10 @@ struct FModelRegistrationData
 	/** Click override: forces the Cells tier regardless of distance so a distant click can resolve to per-element metadata. */
 	bool bPromoteOverride = false;
 
+	/** The model's LOD0 template meshes no longer hold vertex CPU copies (r.Fragments.ReleaseTemplateCpuData), so their
+	 *  collision cannot be cooked again from the meshes: it is never uncooked, whatever the camera distance. */
+	bool bCollisionPinned = false;
+
 	/** The merged proxy static mesh component. Null if bGenerateProxyMesh was false. */
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> ProxyComponent = nullptr;
@@ -303,6 +307,14 @@ public:
 
 	/** True while the registered model holds the model-level promote override that PromoteAllCellsForModel sets. */
 	bool HasModelPromoteOverride(const FString& ModelGuid) const;
+
+	/** Keep ModelGuid's collision cooked at any distance: the distance uncook skips it, and a pending cooldown is cancelled.
+	 *  The importer calls this once it has freed the model's template CPU copies, which a re-cook would need. Returns false
+	 *  when the GUID has no registration. A reimport registers the model again, unpinned. */
+	bool PinModelCollision(const FString& ModelGuid);
+
+	/** True when ModelGuid's collision is pinned (PinModelCollision). False for an unknown GUID. */
+	bool IsModelCollisionPinned(const FString& ModelGuid) const;
 
 	/** While a model's full-detail geometry is still being built for editing: how many of its cells are built and how many it will have. */
 	bool GetLOD0BuildProgress(const FString& ModelGuid, int32& OutCellsBuilt, int32& OutCellsTotal) const;
