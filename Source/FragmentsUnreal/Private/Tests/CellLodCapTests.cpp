@@ -15,8 +15,8 @@ using UE::Fragments::CellLod::FDecideRules;
 
 namespace
 {
-	constexpr float PromoteCm = 1500.0f;   // shell defaults
-	constexpr float HysteresisCm = 500.0f;
+	constexpr float CapTestPromoteCm = 1500.0f;   // shell defaults
+	constexpr float CapTestHysteresisCm = 500.0f;
 
 	/** A 2 m cell centred at X, with a merged mesh ready unless bMerged is false. */
 	FCellRegistrationData MakeCell(double X, bool bMerged = true)
@@ -45,7 +45,7 @@ namespace
 		Rules.bCapAtLOD1 = bCap;
 		// Camera right next to the cell: well inside the promote distance.
 		return DecideTargetState(Cell, Cell.WorldBounds.GetCenter() + FVector(0.0, 150.0, 0.0),
-			HalfSpaceFrustum(), bDoFrustum, PromoteCm, HysteresisCm, Rules);
+			HalfSpaceFrustum(), bDoFrustum, CapTestPromoteCm, CapTestHysteresisCm, Rules);
 	}
 }
 
