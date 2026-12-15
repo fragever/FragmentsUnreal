@@ -14,6 +14,7 @@
 
 class UStaticMesh;
 class UMaterialInterface;
+class UWorld;
 struct FStaticMeshLODResources;
 
 /** One LOD1 sub-LOD. */
@@ -100,7 +101,7 @@ public:
 	FFragmentCellMergeManager& operator=(const FFragmentCellMergeManager&) = delete;
 
 	/** The world the merged cells belong to. */
-	void SetOuterWorld(UWorld* InWorld) { OuterWorld = InWorld; }
+	void SetOuterWorld(UWorld* InWorld);
 
 	/** Dispatch a cell merge on a worker thread. */
 	void EnqueueMerge(
