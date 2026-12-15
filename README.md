@@ -76,7 +76,7 @@ That's it. The prebuilt zips work in Blueprint-only projects, with no C++ to bui
 | **Streaming** | Whole buildings load in the background. File reading and mesh building run on worker threads, and the rest is paced against the frame budget. | `LoadFragmentAsync` in Blueprint, or the Fragments Viewer panel |
 | **Level of detail** | Each model moves on its own between a simple shell (LOD2), merged cells (LOD1) and individual elements (LOD0), by how much of the screen it covers. No clicks or setup. | Automatic. `r.Fragments.LODDebug.Mode` shows the tiers |
 | **Instancing** | Repeated elements (windows, columns, fixtures) become instanced meshes. One shadow caster per model, and a memory budget for merged cells. | Automatic. `r.Fragments.Memory.CellBudgetMB` |
-| **BIM data** | Categories, attributes, property sets, element info and model metadata. | `GetElementDetail`, `GetItemPropertySets`, `GetCategoriesForModel` |
+| **BIM data** | Categories, attributes, IFC property and quantity sets, element info and model metadata. Element details include inherited property sets, material layers and classifications when the model contains them. | `GetElementDetail`, `GetItemPropertySets`, `GetCategoriesForModel` |
 | **Filters and selection** | Floor ranges, category filters, ghosting and x-ray. Select an element at any distance: the model steps up its LOD until it finds what's under the cursor. | `SetFloorVisibilityRange`, `SetCategoryFilter`, `SelectAtScreenPos` |
 | **Editor panel** | Batch import with cancel, a model list that follows the level, material overrides with drag and drop, live placement fields, undo and redo. | Window → Fragments Viewer |
 

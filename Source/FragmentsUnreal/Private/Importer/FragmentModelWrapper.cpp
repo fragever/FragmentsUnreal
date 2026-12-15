@@ -10,6 +10,8 @@
 #include "Utils/FragmentsLog.h"
 #include "Utils/FragmentsUtils.h"
 
+#include <algorithm>
+
 DEFINE_LOG_CATEGORY_STATIC(LogFragmentModelWrapper, Log, All);
 
 void UFragmentModelWrapper::BuildFragmentRegistry(const FString& ModelGuid)
@@ -45,6 +47,73 @@ void UFragmentModelWrapper::ResetWrapper()
 
 	LocalIdToFlatIndex.Empty();
 	LocalIdToItem.Empty();
+	ClearRelationIndex();
+}
+
+void UFragmentModelWrapper::ClearRelationIndex()
+{
+	LocalIdToRelationRows.Empty();
+	SortedRelationRowCount = 0;
+	bRelationIndexReady = false;
+}
+
+void UFragmentModelWrapper::EnsureRelationIndex()
+{
+	if (bRelationIndexReady)
+	{
+		return;
+	}
+	TRACE_CPUPROFILER_EVENT_SCOPE(FragWrapper_PrepareRelationLookup);
+	bRelationIndexReady = true;
+	if (!ParsedModel || !ParsedModel->relations() || !ParsedModel->relations_items())
+	{
+		return;
+	}
+	const auto* Relations = ParsedModel->relations();
+	const auto* Owners = ParsedModel->relations_items();
+	const uint32 Count = FMath::Min(Relations->size(), Owners->size());
+	const auto First = Owners->cbegin();
+	// Check the paired range once; sorted models can use the buffer directly.
+	if (std::is_sorted(First, First + Count))
+	{
+		SortedRelationRowCount = Count;
+		return;
+	}
+
+	for (uint32 Row = 0; Row < Count; ++Row)
+	{
+		const int32 Owner = Owners->Get(Row);
+		if (Owner < 0)
+		{
+			continue;
+		}
+		LocalIdToRelationRows.FindOrAdd(Owner).Add(Row);
+	}
+}
+
+UFragmentModelWrapper::FRelationRows UFragmentModelWrapper::FindRelationRows(int64 LocalId)
+{
+	if (LocalId < 0 || LocalId > MAX_int32)
+	{
+		return {};
+	}
+
+	EnsureRelationIndex();
+	const int32 Owner = static_cast<int32>(LocalId);
+	if (SortedRelationRowCount == 0)
+	{
+		const FRelationRows* Rows = LocalIdToRelationRows.Find(Owner);
+		return Rows ? *Rows : FRelationRows{};
+	}
+
+	const auto First = ParsedModel->relations_items()->cbegin();
+	const auto Last = First + SortedRelationRowCount;
+	FRelationRows Rows;
+	for (auto Match = std::lower_bound(First, Last, Owner); Match != Last && *Match == Owner; ++Match)
+	{
+		Rows.Add(static_cast<uint32>(Match - First));
+	}
+	return Rows;
 }
 
 int64 UFragmentModelWrapper::GetFlatIndexForLocalId(int64 LocalId)
