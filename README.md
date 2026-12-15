@@ -104,7 +104,7 @@ The [documentation site](https://www.fragmentsunreal.dev/docs/) covers installat
 ## Compatibility
 
 - **Unreal Engine**: 5.4 and later. Prebuilt zips for 5.4, 5.5, 5.6, 5.7 and 5.8.
-- **Platforms**: Windows (Win64). libtess2 libraries for Android ARM64 are included.
+- **Platforms**: Windows (Win64), Linux and the web (Wasm). libtess2 compiles from source on every platform. Android compiles it from source too but has not been built.
 - **Engine plugins**: ProceduralMeshComponent and GeometryScripting (the plugin enables them).
 - **Third-party**: FlatBuffers and libtess2, both bundled. Nothing else to install.
 
@@ -132,7 +132,7 @@ FragmentsUnreal/
 │   └── FragmentsEditor/          # Editor module: Fragments Viewer panel, overrides
 ├── ThirdParty/
 │   ├── FlatBuffers/              # FlatBuffers headers
-│   └── libtess2/                 # Polygon triangulation (Win64 and Android ARM64 libs)
+│   └── libtess2/                 # Polygon triangulation (compiled from source)
 ├── Content/
 │   ├── Materials/                # Base, glass, outline and debug materials, MPC_Fragments
 │   └── Resources/                # Panel fonts and icons
