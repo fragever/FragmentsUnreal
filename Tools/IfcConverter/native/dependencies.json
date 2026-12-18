@@ -1,0 +1,44 @@
+[
+  {
+    "name": "fastfloat",
+    "repo": "fastfloat/fast_float",
+    "revision": "2b2395f9ac836ffca6404424bcc252bff7aa80e4",
+    "sha256": "230d20e4e4ac1f6a9df92c4d746c6ec536cdb0c085bc8635d4b88cead5dc22cb"
+  },
+  {
+    "name": "tinynurbs",
+    "repo": "QuimMoya/tinynurbs",
+    "revision": "47115cd9b6e922b27bbc4ab01fdeac2e9ea597a4",
+    "sha256": "1b65bb6598f7af0cc4283f89798688065fd916549e49e5f6679c944a36b26e43"
+  },
+  {
+    "name": "glm",
+    "repo": "g-truc/glm",
+    "revision": "8d1fd52e5ab5590e2c81768ace50c72bae28f2ed",
+    "sha256": "36eefbae41503e6822e8d9e1b4cc85c6a6621f17676f6258aaf0a64c2de0a09c"
+  },
+  {
+    "name": "earcut",
+    "repo": "mapbox/earcut.hpp",
+    "revision": "4811a2b69b91f6127a75e780de6e2113609ddabb",
+    "sha256": "312dc29d1bfb0bf2246f82aa8154be7ce0ff771455ea703dd2d6c1b236c9a7bd"
+  },
+  {
+    "name": "cdt",
+    "repo": "artem-ogre/CDT",
+    "revision": "4d0c9026b8ec846fe544897e7111f8f9080d5f8a",
+    "sha256": "2e0b35429d29482402f22ac788336019385582d73cfccadf85e7c4970b1fee0c"
+  },
+  {
+    "name": "spdlog",
+    "repo": "gabime/spdlog",
+    "revision": "f355b3d58f7067eee1706ff3c801c2361011f3d5",
+    "sha256": "8730cb1e8f30db1449fce4e6de82cbf4203fb6294127c7922253513f0cbcbf17"
+  },
+  {
+    "name": "stduuid",
+    "repo": "mariusbancila/stduuid",
+    "revision": "3afe7193facd5d674de709fccc44d5055e144d7a",
+    "sha256": "e11f9bf30c7f9c03d8e9a3a3fd7fe016eb5d8d9b89a2fe2c11b5f049e1d97916"
+  }
+]

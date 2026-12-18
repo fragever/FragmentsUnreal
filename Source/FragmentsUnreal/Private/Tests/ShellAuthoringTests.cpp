@@ -183,4 +183,44 @@ bool FShellAuthoringExtractTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShellThinTriangleTest,
+	"FragmentsUnreal.ShellAuthoring.ThinTrianglesPreserveGeometryAndWinding",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FShellThinTriangleTest::RunTest(const FString& Parameters)
+{
+	const TArray<TArray<FVector>> Cases = {
+		{FVector(0,0,0), FVector(0.0005,0,0), FVector(0,1,0)},
+		{FVector(0,0,0), FVector(100,0,0), FVector(200,0.0005,0)},
+		{FVector(0,0,0), FVector(0,1,0), FVector(0.0005,0,0)}
+	};
+	for (const auto& Points : Cases)
+	{
+		TArray<FVector> Vertices;
+		TArray<int32> Indices;
+		TestTrue(TEXT("valid thin triangle survives"), FragmentShellAuthoring::TriangulatePolygonWithHoles(Points, {0,1,2}, {}, Vertices, Indices));
+		TestEqual(TEXT("one triangle retained"), Indices.Num(), 3);
+		if (Vertices.Num() == 3)
+		{
+			for (int32 I=0; I<3; ++I) TestTrue(TEXT("original coordinate preserved"), Vertices[I] == Points[I]);
+			const FVector Before = FVector::CrossProduct(Points[1]-Points[0], Points[2]-Points[0]);
+			const FVector After = FVector::CrossProduct(Vertices[1]-Vertices[0], Vertices[2]-Vertices[0]);
+			TestTrue(TEXT("winding preserved"), FVector::DotProduct(Before, After) > 0);
+		}
+		FragmentShellAuthoring::FShellSource Src;
+		Src.Points = Points; Src.Profiles.Add({0,1,2});
+		FMeshDescription Mesh;
+		TArray<FVector3f> Positions; TArray<uint32> Triangles;
+		FragmentShellAuthoring::FShellAuthorStats Stats;
+		TestTrue(TEXT("thin triangle builds native mesh"), FragmentShellAuthoring::AuthorShellMeshDescription(Src,FColor::White,Mesh,Positions,Triangles,&Stats));
+		TestEqual(TEXT("no failed profiles"), Stats.FailedProfiles, 0);
+		TestEqual(TEXT("triangle collision geometry retained"), Triangles.Num(), 3);
+	}
+	TArray<FVector> Vertices; TArray<int32> Indices;
+	TestFalse(TEXT("collinear triangle rejected"), FragmentShellAuthoring::TriangulatePolygonWithHoles({FVector(0,0,0),FVector(1,0,0),FVector(2,0,0)}, {0,1,2}, {}, Vertices, Indices));
+	TestFalse(TEXT("float-collapsed triangle rejected"), FragmentShellAuthoring::TriangulatePolygonWithHoles({FVector(100000,0,0),FVector(100000.0005,0,0),FVector(100000,1,0)}, {0,1,2}, {}, Vertices, Indices));
+	TestFalse(TEXT("rounding must not resurrect a collinear source"), FragmentShellAuthoring::TriangulatePolygonWithHoles({FVector(1000000,1000000,0),FVector(1000000.03125,1000000.0625,0),FVector(1000000.0625,1000000.125,0)}, {0,1,2}, {}, Vertices, Indices));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

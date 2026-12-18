@@ -1,0 +1,42 @@
+// Copyright 2026 Jairo Andres Basto Picott and Arkoun Merchant
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync, copyFileSync, readFileSync, writeFileSync, existsSync, readdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {spawnSync} from 'node:child_process';
+const executable=process.env.FRAGMENTS_NATIVE_PROOF_EXE;
+test('native editor protocol: Unicode paths, pinned provenance, strict output, failure and no overwrite', {skip:!executable}, t=>{
+  const directory=mkdtempSync(join(tmpdir(),'fragments-native-ipc-'));
+  t.after(()=>rmSync(directory,{recursive:true,force:true}));
+  const input=join(directory,'wall stěna.ifc'), output=join(directory,'wall model.frag');
+  copyFileSync(fileURLToPath(new URL('../test/fixtures/wall.ifc',import.meta.url)),input);
+  const run=(source,destination)=>{
+    const r=spawnSync(executable,['--input',source,'--output',destination],{encoding:'utf8',timeout:30000,windowsHide:true});
+    assert.ifError(r.error);
+    const events=r.stdout.trim().split('\n').map(line=>JSON.parse(line));
+    assert.ok(events.every(e=>e.protocolVersion===1));
+    return {...r,events};
+  };
+  const r=run(input,output);assert.equal(r.status,0,r.stderr);
+  assert.equal(r.events[0].type,'started');assert.equal(r.events.at(-1).type,'completed');
+  const progress=r.events.filter(e=>e.type==='progress').map(e=>e.fraction);
+  assert.ok(progress.length>=5);assert.equal(progress.at(-1),1);
+  assert.ok(progress.every((v,i)=>v>=0 && v<=1 && (!i || v>=progress[i-1])));
+  const manifest=JSON.parse(readFileSync(output+'.conversion.json'));
+  assert.equal(manifest.targetSchema,'3.6.1');assert.equal(manifest.dependencies['web-ifc'],'0.0.77');
+  assert.equal(manifest.generator,'FragmentsUnreal/native-ifc-experimental');assert.equal(manifest.version,'0.2.0');
+  const verified=spawnSync(executable,['--verify',output],{encoding:'utf8',windowsHide:true});assert.equal(verified.status,0,verified.stderr);
+  const original=readFileSync(output), provenance=readFileSync(output+'.conversion.json');
+  const repeated=run(input,output);assert.equal(repeated.status,1);assert.equal(repeated.events.at(-1).type,'failed');
+  assert.deepEqual(readFileSync(output),original);assert.deepEqual(readFileSync(output+'.conversion.json'),provenance);
+  const blocked=join(directory,'blocked.frag');writeFileSync(blocked+'.conversion.json','existing');
+  assert.equal(run(input,blocked).status,1);assert.ok(!existsSync(blocked));
+  assert.equal(readFileSync(blocked+'.conversion.json','utf8'),'existing');
+  const bad=join(directory,'bad.ifc');writeFileSync(bad,'invalid IFC');
+  const failed=join(directory,'failed.frag'), invalid=run(bad,failed);
+  assert.equal(invalid.status,1);assert.equal(invalid.events.at(-1).type,'failed');
+  assert.ok(!existsSync(failed));assert.ok(!existsSync(failed+'.conversion.json'));
+  assert.ok(!readdirSync(directory).some(name=>name.includes('.tmp-')));
+});

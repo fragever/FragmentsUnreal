@@ -74,6 +74,26 @@ bool TriangulatePolygonWithHoles(
 	TArray<FVector>& OutVertices,
 	TArray<int32>& OutIndices)
 {
+	// Triangles are already tessellated. Projecting/cleaning them with polygon
+	// tolerances can merge valid short edges or discard thin non-collinear faces.
+	if (Profile.Num() == 3 && Holes.IsEmpty())
+	{
+		for (const int32 Index : Profile)
+			if (!Points.IsValidIndex(Index) || Points[Index].ContainsNaN()) return false;
+		const FVector SourceCross = FVector::CrossProduct(Points[Profile[1]] - Points[Profile[0]], Points[Profile[2]] - Points[Profile[0]]);
+		if (SourceCross.ContainsNaN() || SourceCross.SizeSquared() == 0.0) return false;
+		const FVector A{FVector3f{Points[Profile[0]]}};
+		const FVector B{FVector3f{Points[Profile[1]]}};
+		const FVector C{FVector3f{Points[Profile[2]]}};
+		const FVector Cross = FVector::CrossProduct(B - A, C - A);
+		// Check the actual float vertex storage, without an arbitrary area cutoff.
+		if (Cross.ContainsNaN() || Cross.SizeSquared() == 0.0) return false;
+		const int32 Base = OutVertices.Num();
+		for (const int32 Index : Profile) OutVertices.Add(Points[Index]);
+		OutIndices.Append({Base, Base + 1, Base + 2});
+		return true;
+	}
+
 	TESStesselator* Tess = tessNewTess(nullptr);
 	FPlaneProjection Projection = UFragmentsUtils::BuildProjectionPlane(Points, Profile);
 

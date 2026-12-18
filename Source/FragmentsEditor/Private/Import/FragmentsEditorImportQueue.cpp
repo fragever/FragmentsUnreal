@@ -17,6 +17,10 @@
 
 static TAutoConsoleVariable<float> CVarIfcTimeout(TEXT("r.Fragments.Editor.IfcTimeoutSeconds"), 600.f,
 	TEXT("Maximum converter process duration per IFC import, including bundle verification."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarIfcLegacy(TEXT("r.Fragments.Editor.IfcUseLegacyConverter"), 0,
+	TEXT("Use the optional legacy Node converter instead of the bundled native converter."), ECVF_Default);
+static TAutoConsoleVariable<FString> CVarIfcNativeExecutable(TEXT("r.Fragments.Editor.NativeIfcExecutable"), TEXT(""),
+	TEXT("Development override for the native executable. Empty uses the bundled executable."), ECVF_Default);
 
 struct FFragmentsEditorImportQueue::FState
 {
@@ -36,6 +40,7 @@ struct FFragmentsEditorImportQueue::FState
 		TArray<uint8> ProtocolBytes;
 		TArray<uint8> Diagnostics;
 		bool bCompletedEvent = false;
+		bool bNativeConverter = true;
 		FString ProcessError;
 		double StartedAt = 0.;
 		TSharedPtr<FReadResult, ESPMode::ThreadSafe> Read;
@@ -105,7 +110,8 @@ struct FFragmentsEditorImportQueue::FState
 		const FString Directory = Job->OwnedDirectory;
 		const FString JobId = Job->Id;
 		const bool bIfc = !Directory.IsEmpty();
-		Workers.Add(Async(EAsyncExecution::ThreadPool, [Result, Path, Directory, JobId, bIfc]()
+		const bool bNative = Job->bNativeConverter;
+		Workers.Add(Async(EAsyncExecution::ThreadPool, [Result, Path, Directory, JobId, bIfc, bNative]()
 		{
 			if (!UFragmentsImporter::ReadAndInflate(Path, Result->Bytes, Result->Error) && Result->Error.IsEmpty())
 				Result->Error = TEXT("Could not read the generated Fragments file.");
@@ -116,12 +122,16 @@ struct FFragmentsEditorImportQueue::FState
 				FString Json;
 				TSharedPtr<FJsonObject> Manifest;
 				const TSharedPtr<FJsonObject>* Deps = nullptr;
-				FString Target, Producer;
+				FString Target, Producer, Generator, Version;
 				const bool bManifestOk = FFileHelper::LoadFileToString(Json, *(Path + TEXT(".conversion.json"))) &&
 					FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Manifest) &&
 					Manifest->TryGetStringField(TEXT("targetSchema"), Target) && Target == TEXT("3.6.1") &&
 					Manifest->TryGetObjectField(TEXT("dependencies"), Deps) &&
-					(*Deps)->TryGetStringField(TEXT("@thatopen/fragments"), Producer) && Producer == TEXT("3.6.1");
+					(bNative ?
+						(Manifest->TryGetStringField(TEXT("generator"), Generator) && Generator == TEXT("FragmentsUnreal/native-ifc-experimental") &&
+						 Manifest->TryGetStringField(TEXT("version"), Version) && Version == TEXT("0.2.0") &&
+						 (*Deps)->TryGetStringField(TEXT("web-ifc"), Producer) && Producer == TEXT("0.0.77")) :
+						((*Deps)->TryGetStringField(TEXT("@thatopen/fragments"), Producer) && Producer == TEXT("3.6.1")));
 				if (!bManifestOk || !FragmentSchema::VerifyIfc361(Result->Bytes.GetData(), Result->Bytes.Num()))
 					Result->Error = TEXT("IFC converter output does not satisfy the pinned Fragments 3.6.1 contract.");
 			}
@@ -176,12 +186,25 @@ struct FFragmentsEditorImportQueue::FState
 			if (Owner.PendingCacheEntries.Num() > 0) return true;
 			if (Job->OwnedDirectory.IsEmpty()) { BeginRead(Job); return true; }
 			const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("FragmentsUnreal"));
-			const FString Bundle = Plugin ? FPaths::ConvertRelativePathToFull(FPaths::Combine(Plugin->GetBaseDir(), TEXT("Binaries/ThirdParty/IfcConverter/Win64"))) : FString();
-			const FString Node = FPaths::Combine(Bundle, TEXT("node.exe"));
-			const FString Script = FPaths::Combine(Bundle, TEXT("app/launch.mjs"));
-			if (!FPaths::FileExists(Node) || !FPaths::FileExists(Script))
+			const FString Root = Plugin ? FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir()) : FString();
+			Job->bNativeConverter = CVarIfcLegacy.GetValueOnGameThread() == 0;
+			FString Node, Script;
+			if (Job->bNativeConverter)
 			{
-				Finish(Job, false, TEXT("The bundled IFC converter is missing. Install a Win64 plugin release containing it, or run Tools/IfcConverter/Build-Bundle.ps1 for a source checkout.")); return true;
+				Node = CVarIfcNativeExecutable.GetValueOnGameThread();
+				if (Node.IsEmpty()) Node = FPaths::Combine(Root, TEXT("Binaries/ThirdParty/IfcConverter/Native/Win64/FragmentsIfcConverter.exe"));
+				Node = FPaths::ConvertRelativePathToFull(Node);
+			}
+			else
+			{
+				Node = FPaths::Combine(Root, TEXT("Binaries/ThirdParty/IfcConverter/Win64/node.exe"));
+				Script = FPaths::Combine(Root, TEXT("Binaries/ThirdParty/IfcConverter/Win64/app/launch.mjs"));
+			}
+			if (!Plugin || !FPaths::FileExists(Node) || (!Script.IsEmpty() && !FPaths::FileExists(Script)))
+			{
+				Finish(Job, false, Job->bNativeConverter ?
+					TEXT("The native IFC converter is missing. Install a Win64 plugin release containing it, or build Tools/IfcConverter/Build-NativeBundle.ps1 for a source checkout.") :
+					TEXT("The optional legacy IFC converter is missing. Build Tools/IfcConverter/Build-Bundle.ps1.")); return true;
 			}
 			IFileManager::Get().MakeDirectory(*Job->OwnedDirectory, true);
 			Job->Process = MakeUnique<FIfcConverterProcess>();

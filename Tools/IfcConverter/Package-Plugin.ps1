@@ -19,9 +19,8 @@ $actionProbe = Join-Path $destination 'HostProject/Plugins/FragmentsUnreal/Inter
 if ($actionProbe.Length -ge 260) {
     throw 'Unreal build action paths would exceed 260 characters. Choose a shorter -OutputDirectory, such as C:/Releases/FragmentsUnreal-UE57.'
 }
-$bundle = Join-Path $pluginRoot 'Binaries/ThirdParty/IfcConverter/Win64'
-if (-not (Test-Path -LiteralPath $bundle)) { & (Join-Path $PSScriptRoot 'Build-Bundle.ps1') }
-& (Join-Path $PSScriptRoot 'Test-Bundle.ps1') -BundleDirectory $bundle
+$bundle = Join-Path $pluginRoot 'Binaries/ThirdParty/IfcConverter/Native'
+& (Join-Path $PSScriptRoot 'Build-NativeBundle.ps1')
 
 # BuildPlugin copies the entire source tree into a temporary host project. Give it
 # a clean source tree so caches, .git and tool node_modules cannot enter that copy,
@@ -49,6 +48,7 @@ $arguments = @('BuildPlugin', "-Plugin=$(Join-Path $inputRoot 'FragmentsUnreal.u
 if ($EditorOnly) { $arguments += '-NoTargetPlatforms' } else { $arguments += '-TargetPlatforms=Win64' }
 & $uat @arguments
 if ($LASTEXITCODE -ne 0) { throw "Unreal BuildPlugin failed (exit $LASTEXITCODE)." }
-$packagedBundle = Join-Path $destination 'Binaries/ThirdParty/IfcConverter/Win64'
-& (Join-Path $PSScriptRoot 'Test-Bundle.ps1') -BundleDirectory $packagedBundle
+$packagedExe = Join-Path $destination 'Binaries/ThirdParty/IfcConverter/Native/Win64/FragmentsIfcConverter.exe'
+if (-not (Test-Path -LiteralPath $packagedExe -PathType Leaf)) { throw 'Packaged native converter is missing.' }
+if ((Get-FileHash -LiteralPath $packagedExe).Hash -ne (Get-FileHash -LiteralPath (Join-Path $bundle 'Win64/FragmentsIfcConverter.exe')).Hash) { throw 'Packaged native converter hash mismatch.' }
 Write-Host "Verified packaged plugin: $destination"

@@ -53,7 +53,7 @@ namespace FragmentShellAuthoring
 		const FColor& VertexColor,
 		FFragmentMeshData& Out);
 
-	/** Triangulates one polygon with holes via libtess2. */
+	/** Preserves valid triangles directly; triangulates other polygons/holes via libtess2. */
 	FRAGMENTSUNREAL_API bool TriangulatePolygonWithHoles(
 		const TArray<FVector>& Points,
 		const TArray<int32>& Profile,

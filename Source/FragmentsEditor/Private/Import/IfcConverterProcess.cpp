@@ -69,7 +69,9 @@ bool FIfcConverterProcess::Start(const FString& Node, const FString& Script, con
 	}
 	const bool bAttributesOk = UpdateProcThreadAttribute(Startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
 		Inherited, sizeof(Inherited), nullptr, nullptr) != FALSE;
-	FString Command = FString::Printf(TEXT("\"%s\" \"%s\" --input \"%s\" --output \"%s\""), *Node, *Script, *Input, *Output);
+	FString Command = FString::Printf(TEXT("\"%s\""), *Node);
+	if (!Script.IsEmpty()) Command += FString::Printf(TEXT(" \"%s\""), *Script);
+	Command += FString::Printf(TEXT(" --input \"%s\" --output \"%s\""), *Input, *Output);
 	PROCESS_INFORMATION Process{};
 	const FString Directory = FPaths::GetPath(Node);
 	const bool bCreated = bAttributesOk && CreateProcessW(*Node, Command.GetCharArray().GetData(), nullptr, nullptr, TRUE,

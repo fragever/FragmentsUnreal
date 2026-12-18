@@ -1,5 +1,19 @@
 # IFC import delivery plan
 
+Windows Editor IFC imports now default to the [native C++ converter](native/README.md),
+using pinned web-ifc 0.0.77 and strict Fragments 3.6.1 output verification.
+Progress, cancellation, derived files and model handles use the existing queue.
+Source developers build `Tools/IfcConverter/Build-NativeBundle.ps1` once; plugin
+releases include `Binaries/ThirdParty/IfcConverter/Native/Win64/FragmentsIfcConverter.exe`.
+End users need no Node installation, downloads or PowerShell scripts.
+
+For development testing, `r.Fragments.Editor.NativeIfcExecutable` can point at an
+approved executable folder. Optional legacy comparison uses
+`r.Fragments.Editor.IfcUseLegacyConverter 1` and the separately built Node bundle
+described below. There is no automatic fallback. Native grid/alignment conversion
+is currently rejected explicitly. Remaining fidelity comparisons are documented
+in [native/RESULTS.md](native/RESULTS.md); release visual acceptance remains pending.
+
 The intended workflow is: select an IFC in Unreal, convert locally to a supported
 Fragments file, and feed the result into the existing import pipeline. The current
 implementation provides a conversion proof, a standalone Win64 distribution and

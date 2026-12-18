@@ -1,0 +1,84 @@
+{
+  "webIfcRevision": "f26c4beef0a668ebdb180d2b95a94097a1e21cef",
+  "cases": [
+    {
+      "name": "just_wall",
+      "origin": "fragments",
+      "file": "just_wall.ifc",
+      "sha256": "0a0892eb7f7324ae8b6a54d859fc3c392d3b807ecbbc44611a39dedaf163f5ed",
+      "expectedGeometryDifferences": []
+    },
+    {
+      "name": "dedup_repro",
+      "origin": "fragments",
+      "file": "dedup_repro.ifc",
+      "sha256": "fcb281b10e96cd40fce23c3a898e1adcba8de91907e54da09cc0cef4a71d1f06",
+      "expectedGeometryDifferences": []
+    },
+    {
+      "name": "property-values",
+      "origin": "fragments",
+      "file": "property-values.ifc",
+      "sha256": "db58c34344ffa287482303d763bd3bc946e6bfd269a16d06c3f74b18f78895c1",
+      "expectedGeometryDifferences": []
+    },
+    {
+      "name": "school_str",
+      "origin": "fragments",
+      "file": "school_str.ifc",
+      "sha256": "c310c8aea0b3c485896976bee66f4af9e7e00f16f729677d03113f7a03ef8334",
+      "expectedGeometryDifferences": [
+        10122,
+        13411,
+        13866
+      ]
+    },
+    {
+      "name": "AC20-FZK-Haus",
+      "origin": "webifc",
+      "file": "AC20-FZK-Haus.ifc",
+      "sha256": "70cc8ff245fc0894201d96496c031005a5cbd7a96b22d8a1b87c5a883fb77994",
+      "expectedGeometryDifferences": []
+    },
+    {
+      "name": "IfcOpenHouse_IFC4",
+      "origin": "webifc",
+      "file": "IfcOpenHouse_IFC4.ifc",
+      "sha256": "71c9466bf02306be58d45b77d738541a0e7410767960b5eed1cf85737dfa34c9",
+      "expectedGeometryDifferences": [
+        189,
+        190
+      ]
+    },
+    {
+      "name": "duplex",
+      "origin": "webifc",
+      "file": "duplex.ifc",
+      "sha256": "b347a2c8aa8fff6db896a4417a9c50c22ac0ccd7c5cfc22b99b8d29336c606ed",
+      "expectedGeometryDifferences": [
+        32096,
+        32115
+      ]
+    },
+    {
+      "name": "Office_A_20110811",
+      "origin": "webifc",
+      "file": "Office_A_20110811.ifc",
+      "sha256": "3ccc7df480d7ae9d1af148d13634fe1af8f1a75949fdf3cb1f87c60464df4700",
+      "expectedGeometryDifferences": [
+        180,
+        42268,
+        42271,
+        42272,
+        42273
+      ]
+    },
+    {
+      "name": "KIT-Simple-Road-Test-Web-IFC4x3_RC2",
+      "origin": "webifc",
+      "file": "KIT-Simple-Road-Test-Web-IFC4x3_RC2.ifc",
+      "sha256": "0d454882ab1a7d2a4965eabd872c4b6ef31a9cd3e336087bfe3bf164815c7182",
+      "expectedGeometryDifferences": []
+    }
+  ]
+}

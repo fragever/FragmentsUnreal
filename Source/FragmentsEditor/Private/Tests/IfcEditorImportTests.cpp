@@ -8,6 +8,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "Serialization/JsonSerializer.h"
 #include "Engine/World.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
@@ -102,6 +104,15 @@ namespace
 				Test.TestTrue(TEXT("success persists the derived source"), Subsystem->GetCachedModelByGuid(Guid, Cached));
 				Test.TestEqual(TEXT("original IFC path is retained"), Cached.IfcSourcePath, Input);
 				Test.TestTrue(TEXT("derived file remains available after completion"), FPaths::FileExists(Cached.Path));
+				if (IConsoleManager::Get().FindConsoleVariable(TEXT("r.Fragments.Editor.IfcUseLegacyConverter"))->GetInt() == 0)
+				{
+					FString Json, Generator;
+					TSharedPtr<FJsonObject> Manifest;
+					Test.TestTrue(TEXT("native converter produced the imported file"),
+						FFileHelper::LoadFileToString(Json, *(Cached.Path + TEXT(".conversion.json"))) &&
+						FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Manifest) &&
+						Manifest->TryGetStringField(TEXT("generator"), Generator) && Generator == TEXT("FragmentsUnreal/native-ifc-experimental"));
+				}
 				FFragmentItem* Wall = Subsystem->GetFragmentItemByLocalId(40, Guid);
 				if (Test.TestNotNull(TEXT("converted wall is queryable"), Wall)) Test.TestEqual(TEXT("IFC GUID retained"), Wall->Guid, FString(TEXT("0000000000000000000040")));
 				bool PropertyFound = false;

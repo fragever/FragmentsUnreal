@@ -1,0 +1,42 @@
+cmake_minimum_required(VERSION 3.18)
+project(FragmentsNativeIfcProof LANGUAGES CXX)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+get_filename_component(PLUGIN_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+if(NOT DEFINED PROOF_DEPS)
+  message(FATAL_ERROR "Run Build-Proof.ps1 to prepare pinned dependencies")
+endif()
+file(TO_CMAKE_PATH "${PROOF_DEPS}" PROOF_DEPS)
+set(WEBIFC "${PROOF_DEPS}/webifc/src/cpp")
+file(GLOB_RECURSE WEBIFC_SOURCES CONFIGURE_DEPENDS "${WEBIFC}/web-ifc/*.cpp")
+# The pinned engine tests winding before assigning this matrix. GLM leaves its
+# default matrix uninitialized on native builds, causing arbitrary face reversal.
+# Patch only the build copy; keep the verified dependency extraction untouched.
+set(PROCESSOR "${WEBIFC}/web-ifc/geometry/IfcGeometryProcessor.cpp")
+file(READ "${PROCESSOR}" PROCESSOR_TEXT)
+set(INIT_SITE "            IfcPlacedGeometry geometry;")
+string(FIND "${PROCESSOR_TEXT}" "${INIT_SITE}" INIT_OFFSET)
+if(INIT_OFFSET EQUAL -1)
+  message(FATAL_ERROR "Pinned web-ifc matrix initialization patch no longer applies")
+endif()
+string(REPLACE "${INIT_SITE}" "${INIT_SITE}\n            geometry.transformation = _coordinationMatrix * newMatrix; // Native winding initialization fix" PROCESSOR_TEXT "${PROCESSOR_TEXT}")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/patched")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/patched/IfcGeometryProcessor.cpp" "${PROCESSOR_TEXT}")
+list(REMOVE_ITEM WEBIFC_SOURCES "${PROCESSOR}")
+list(APPEND WEBIFC_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/patched/IfcGeometryProcessor.cpp")
+add_library(webifc_native STATIC ${WEBIFC_SOURCES})
+target_include_directories(webifc_native PRIVATE "${WEBIFC}/web-ifc/geometry")
+target_include_directories(webifc_native PUBLIC "${WEBIFC}" "${WEBIFC}/web-ifc"
+  "${PROOF_DEPS}/fastfloat/include" "${PROOF_DEPS}/tinynurbs/include"
+  "${PROOF_DEPS}/glm" "${PROOF_DEPS}/glm/glm" "${PROOF_DEPS}/earcut/include"
+  "${PROOF_DEPS}/cdt/CDT/include" "${PROOF_DEPS}/spdlog/include" "${PROOF_DEPS}/stduuid/include")
+target_compile_definitions(webifc_native PUBLIC NOMINMAX _USE_MATH_DEFINES)
+add_executable(native-ifc-proof converter.cpp)
+target_include_directories(native-ifc-proof PRIVATE "${PLUGIN_ROOT}/ThirdParty/FlatBuffers/include"
+  "${PLUGIN_ROOT}/Source/FragmentsUnreal/Private/Index")
+target_link_libraries(native-ifc-proof PRIVATE webifc_native)
+if(MSVC)
+  target_compile_options(webifc_native PRIVATE /utf-8 /bigobj /MP /wd4996)
+  target_compile_options(native-ifc-proof PRIVATE /utf-8 /W4)
+endif()

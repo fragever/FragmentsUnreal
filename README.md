@@ -52,7 +52,7 @@ Fragments loading works from Blueprint, in the editor and in a packaged game. IF
 3. Open the project and enable **FragmentsUnreal** in Edit → Plugins.
 4. Open **Window → Fragments Viewer**, click **Import Models...** and select one or more `.ifc` or `.frag` files.
 
-The Win64 converter bundle works without installing Node.js or accessing the internet. Source checkouts need `Tools/IfcConverter/Build-Bundle.ps1` once before IFC import; see the [converter guide](Tools/IfcConverter/README.md). Queued and active imports show progress and can be cancelled individually or together.
+The bundled native Win64 converter works offline without Node.js or end-user scripts. Source developers build `Tools/IfcConverter/Build-NativeBundle.ps1` once; see the [converter guide](Tools/IfcConverter/README.md). Queued and active imports show progress and can be cancelled individually or together. Native grid/alignment export remains unsupported.
 
 ## Gallery
 
@@ -108,7 +108,7 @@ The [documentation site](https://www.fragmentsunreal.dev/docs/) covers installat
 - **Unreal Engine**: 5.4 and later. Prebuilt zips for 5.4, 5.5, 5.6, 5.7 and 5.8.
 - **Platforms**: Windows (Win64). libtess2 libraries for Android ARM64 are included.
 - **Engine plugins**: ProceduralMeshComponent and GeometryScripting (the plugin enables them).
-- **Third-party**: FlatBuffers and libtess2 are bundled. Win64 IFC editor releases additionally bundle Node.js, That Open Fragments 3.6.1 and web-ifc 0.0.77, with their licenses and source material.
+- **Third-party**: FlatBuffers and libtess2 are bundled. Win64 IFC editor releases include a native converter using web-ifc 0.0.77, with dependency licenses and corresponding source. The optional legacy converter bundles Node.js and That Open Fragments 3.6.1 separately.
 - **Fragments files**: the original legacy schema and the schema in `@thatopen/fragments` 3.6.1 are supported, including modern exports made before face IDs were added. Raw and zlib-compressed files use the same loader. The Output Log reports the detected schema after decompression; files containing only shared fields are reported as ambiguous rather than assigned a guessed package version.
 
 ## Limits
