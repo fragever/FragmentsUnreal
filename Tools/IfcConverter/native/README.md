@@ -28,6 +28,9 @@ warnings and restores valid faces; see [TESSELLATION-RESULTS.md](TESSELLATION-RE
 - Default inverse relationships, spatial hierarchy, unit scaling, source header
   metadata, storey/site elevations and projected CRS/map-conversion metadata.
 - Independent strict 3.6.1 verification before output. Existing paths rejected.
+  The verifier uses Unreal's table traversal budget rather than FlatBuffers'
+  default one-million-table limit: large triangle-profile models can exceed that
+  default while remaining valid. Depth, alignment and structural checks remain enabled.
 
 Grid and alignment curve export is explicitly rejected pending its own port.
 The editor uses protocol-v1 progress and its existing process cancellation,

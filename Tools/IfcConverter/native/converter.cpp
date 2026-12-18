@@ -11,6 +11,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <set>
 #include <sstream>
@@ -30,6 +31,14 @@ using Token=webifc::parsing::IfcTokenType;
 using Builder=flatbuffers::FlatBufferBuilder;
 template<class T> using Offset=flatbuffers::Offset<T>;
 static void Require(bool ok,const char* message) { if(!ok) throw std::runtime_error(message); }
+// Match Unreal's FragmentsSchema verifier. Triangle profiles are tables; real
+// buildings can exceed FlatBuffers' default one-million-table traversal budget.
+// Keep depth, alignment, offsets and all generated 3.6.1 checks enabled.
+static flatbuffers::Verifier::Options VerificationOptions() {
+    flatbuffers::Verifier::Options options;
+    options.max_tables=std::numeric_limits<flatbuffers::uoffset_t>::max();
+    return options;
+}
 static std::string Quote(const std::string& value) {
     std::ostringstream s; s << '"';
     for(unsigned char c:value) {
@@ -240,7 +249,7 @@ static std::vector<uint8_t> Convert(const std::filesystem::path& input) {
     Progress(0.90);
     auto mesh=meshes.Serialize(processor.GetCoordinationMatrix()); auto model=data.Serialize(b,mesh);
     F::FinishModelBuffer(b,model);
-    flatbuffers::Verifier verifier(b.GetBufferPointer(),b.GetSize()); Require(F::VerifyModelBuffer(verifier),"Strict 3.6.1 verification failed");
+    flatbuffers::Verifier verifier(b.GetBufferPointer(),b.GetSize(),VerificationOptions()); Require(F::VerifyModelBuffer(verifier),"Strict 3.6.1 verification failed");
     std::cout<<"{\"native\":true,\"targetSchema\":\"3.6.1\",\"items\":"<<data.items.size()<<",\"samples\":"<<meshes.samples.size()
         <<",\"shells\":"<<meshes.shells.size()<<",\"circleExtrusions\":"<<meshes.extrusions.size()<<",\"triangles\":"<<meshes.triangles<<",\"bytes\":"<<b.GetSize()<<"}\n";
     return {b.GetBufferPointer(),b.GetBufferPointer()+b.GetSize()};
@@ -257,7 +266,7 @@ int wmain(int argc,wchar_t** argv) {
         if(argc==3 && std::wstring(argv[1])==L"--verify") {
             std::ifstream file(std::filesystem::path(argv[2]),std::ios::binary); Require(bool(file),"Cannot read Fragments");
             std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)),{});
-            flatbuffers::Verifier v(bytes.data(),bytes.size()); Require(v.VerifyBuffer<F::Model>(nullptr),"Strict 3.6.1 verification failed");
+            flatbuffers::Verifier v(bytes.data(),bytes.size(),VerificationOptions()); Require(v.VerifyBuffer<F::Model>(nullptr),"Strict 3.6.1 verification failed");
             std::cout<<"{\"strictSchema361\":true}\n"; return 0;
         }
         Require(ipc || argc==3,"Usage: converter --input input.ifc --output output.frag | input.ifc output.frag | --verify raw.frag");

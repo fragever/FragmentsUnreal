@@ -6,7 +6,34 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
+import {Builder} from '../node_modules/flatbuffers/js/flatbuffers.js';
+import {Model} from '../node_modules/@thatopen/fragments/dist/Schema/model.mjs';
+import {Meshes} from '../node_modules/@thatopen/fragments/dist/Schema/meshes.mjs';
+import {DoubleVector} from '../node_modules/@thatopen/fragments/dist/Schema/double-vector.mjs';
+import {Attribute} from '../node_modules/@thatopen/fragments/dist/Schema/attribute.mjs';
 const executable=process.env.FRAGMENTS_NATIVE_PROOF_EXE;
+test('strict verification accepts over one million tables and still rejects corrupt buffers', {skip:!executable}, t=>{
+  const directory=mkdtempSync(join(tmpdir(),'fragments-native-table-limit-'));
+  t.after(()=>rmSync(directory,{recursive:true,force:true}));
+  const b=new Builder(8*1024*1024), empty=b.createString('');
+  const vector=Model.createLocalIdsVector(b,[]);
+  const attribute=Attribute.createAttribute(b,vector);
+  // Repeated references still require a verifier traversal per vector entry.
+  const attributes=Model.createAttributesVector(b,new Array(1000001).fill(attribute));
+  Meshes.startMeshes(b);
+  for(const field of ['MeshesItems','Samples','Representations','Materials','CircleExtrusions','Shells','LocalTransforms','GlobalTransforms']) Meshes['add'+field](b,vector);
+  Meshes.addCoordinates(b,DoubleVector.createDoubleVector(b,0,0,0));
+  const meshes=Meshes.endMeshes(b);
+  Model.startModel(b);
+  for(const field of ['Guids','GuidsItems','LocalIds','Categories']) Model['add'+field](b,vector);
+  Model.addMeshes(b,meshes);Model.addGuid(b,empty);Model.addAttributes(b,attributes);
+  b.finish(Model.endModel(b));
+  const output=join(directory,'many-tables.frag'), bytes=b.asUint8Array();writeFileSync(output,bytes);
+  const verify=()=>spawnSync(executable,['--verify',output],{encoding:'utf8',timeout:30000,windowsHide:true});
+  const valid=verify();assert.ifError(valid.error);assert.equal(valid.status,0,valid.stderr);
+  writeFileSync(output,bytes.subarray(0,bytes.length-16));
+  const invalid=verify();assert.ifError(invalid.error);assert.equal(invalid.status,1);
+});
 test('native editor protocol: Unicode paths, pinned provenance, strict output, failure and no overwrite', {skip:!executable}, t=>{
   const directory=mkdtempSync(join(tmpdir(),'fragments-native-ipc-'));
   t.after(()=>rmSync(directory,{recursive:true,force:true}));
