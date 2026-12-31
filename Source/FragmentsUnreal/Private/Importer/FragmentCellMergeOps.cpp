@@ -407,11 +407,11 @@ void UFragmentsImporter::EnqueueOneCellMerge(
 		CellCensusReport.Cells.Add(MoveTemp(Census));
 	}
 
-	UFragmentRegistrationManager* RegMgrCapture = RegMgr;
+	const TWeakObjectPtr<UFragmentRegistrationManager> WeakRegMgr = RegMgr;
 	const FString ModelGuidCapture = ModelGuid;
 	const FCellId CellCapture = Cell;
 	const bool   bShellCapture = bShellSide;
-	AFragment*   BucketRootCapture = BucketRoot;
+	const TWeakObjectPtr<AFragment> WeakBucketRoot = BucketRoot;
 
 	const FragmentProxyDecimate::FDecimateSettings DecimateSettings =
 		UFragmentsImporter::ApplyShellSimplifyGate(
@@ -462,17 +462,17 @@ void UFragmentsImporter::EnqueueOneCellMerge(
 		DecimateSettings,
 		CVarCellMergeMinSimplifyTris.GetValueOnGameThread(),
 		CVarCellMergeCollisionDecimateRatio.GetValueOnGameThread(),
-		[RegMgrCapture, ModelGuidCapture, CellCapture, bShellCapture, BucketRootCapture]
+		[WeakRegMgr, ModelGuidCapture, CellCapture, bShellCapture, WeakBucketRoot]
 		(UStaticMesh* MergedMesh)
 		{
-			if (!IsValid(RegMgrCapture)) return;
-			if (!IsValid(BucketRootCapture)) return;
+			UFragmentRegistrationManager* RegistrationMgr = WeakRegMgr.Get();
+			if (!RegistrationMgr || !WeakBucketRoot.IsValid()) return;
 			if (!MergedMesh)
 			{
-				RegMgrCapture->OnCellMergeFailed(ModelGuidCapture, CellCapture, bShellCapture);
+				RegistrationMgr->OnCellMergeFailed(ModelGuidCapture, CellCapture, bShellCapture);
 				return;
 			}
-			RegMgrCapture->AttachMergedComponent(
+			RegistrationMgr->AttachMergedComponent(
 				ModelGuidCapture, CellCapture, bShellCapture, MergedMesh);
 		},
 		CVarCellMergeWeldToleranceCm.GetValueOnGameThread());

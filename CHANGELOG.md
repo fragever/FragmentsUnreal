@@ -17,6 +17,12 @@
 - Material instances already saved as `/Game/Buildings/mat_*` keep their old
   colour. Delete those assets and import the model again to update them.
 
+### Fixed
+
+- An editor import no longer stops while the editor is in the background or the
+  viewport's Realtime is off.
+- Unloading a model straight after its import no longer crashes the editor.
+
 ## [1.0.0] - 2026-10-23
 
 Initial open-source release.

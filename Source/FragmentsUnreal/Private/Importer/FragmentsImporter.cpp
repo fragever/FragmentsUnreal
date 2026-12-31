@@ -65,6 +65,7 @@
 #include "StaticMeshResources.h" // MAX_STATIC_MESH_LODS
 #if WITH_EDITOR
 #include "EngineUtils.h"
+#include "Editor.h"
 #endif
 
 
@@ -884,10 +885,7 @@ void UFragmentsImporter::ResetAll()
 	BaseCoordinates = FTransform::Identity;
 
 	// Clear HISM chunked spawning state
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(HISMSpawnTimerHandle);
-	}
+	StopHISMSpawnTimer(GetWorld());
 	PendingHISMQueue.Empty();
 	PendingBucketInstances.Empty();
 	DeferredModelLoads.Empty();
@@ -929,6 +927,7 @@ void UFragmentsImporter::ReleaseRefToWorld(UWorld* World)
 	{
 		AnyWorld->GetTimerManager().ClearTimer(RegistrationUpdateTimerHandle);
 	}
+	StopHISMSpawnTimer(World);
 
 	// 1) Drop all actor refs (DO NOT Destroy in cleanup; just sever references)
 	OwnerRef = nullptr;
@@ -1675,13 +1674,7 @@ void UFragmentsImporter::ProcessLoadedFragment(const FString& InModelGuid, AActo
 		}
 
 		// Start frame-budgeted timer
-		if (World)
-		{
-			World->GetTimerManager().SetTimer(
-				HISMSpawnTimerHandle, this,
-				&UFragmentsImporter::ProcessHISMSpawnChunk,
-				0.016f, true);
-		}
+		StartHISMSpawnTimer(World);
 
 		return;
 	}
@@ -1768,13 +1761,7 @@ void UFragmentsImporter::PurgeModelState(const FString& ModelGuid, bool bRemoveF
 	const bool bAbortedSpawn = bIsHISMChunkedSpawning && CurrentSpawningModelGuid == ModelGuid;
 	if (bAbortedSpawn)
 	{
-		if (OwnerRef.IsValid())
-		{
-			if (UWorld* World = OwnerRef->GetWorld())
-			{
-				World->GetTimerManager().ClearTimer(HISMSpawnTimerHandle);
-			}
-		}
+		StopHISMSpawnTimer(OwnerRef.IsValid() ? OwnerRef->GetWorld() : nullptr);
 		PendingHISMQueue.Empty();
 		PendingBucketInstances.Empty();
 		bIsHISMChunkedSpawning = false;
@@ -2424,6 +2411,40 @@ USceneComponent* UFragmentsImporter::EnsureRootComponent(AFragment& Root)
 	RootScene->RegisterComponent();
 	Root.SetRootComponent(RootScene);
 	return RootScene;
+}
+
+void UFragmentsImporter::StartHISMSpawnTimer(UWorld* World)
+{
+	if (!World) { return; }
+
+	FTimerManager* TimerManager = &World->GetTimerManager();
+#if WITH_EDITOR
+	// An editor world's own timers stop while no viewport is realtime.
+	if (GEditor && World->WorldType == EWorldType::Editor) { TimerManager = &GEditor->GetTimerManager().Get(); }
+#endif
+	if (!TimerManager->IsTimerActive(HISMSpawnTimerHandle))
+	{
+		TimerManager->SetTimer(HISMSpawnTimerHandle, this, &UFragmentsImporter::ProcessHISMSpawnChunk, 0.016f, true);
+	}
+}
+
+void UFragmentsImporter::StopHISMSpawnTimer(UWorld* World)
+{
+	// ClearTimer invalidates the handle, so each manager gets its own copy.
+	const FTimerHandle Handle = HISMSpawnTimerHandle;
+	HISMSpawnTimerHandle.Invalidate();
+	if (World)
+	{
+		FTimerHandle WorldHandle = Handle;
+		World->GetTimerManager().ClearTimer(WorldHandle);
+	}
+#if WITH_EDITOR
+	if (GEditor)
+	{
+		FTimerHandle EditorHandle = Handle;
+		GEditor->GetTimerManager()->ClearTimer(EditorHandle);
+	}
+#endif
 }
 
 void UFragmentsImporter::EnsureRegistrationStreamingTicking(UWorld* InWorld)
@@ -3193,10 +3214,7 @@ void UFragmentsImporter::ProcessHISMSpawnChunk()
 		}
 
 		// Stop timer
-		if (UWorld* World = OwnerRef->GetWorld())
-		{
-			World->GetTimerManager().ClearTimer(HISMSpawnTimerHandle);
-		}
+		StopHISMSpawnTimer(OwnerRef->GetWorld());
 
 		bIsHISMChunkedSpawning = false;
 
@@ -5756,13 +5774,7 @@ void UFragmentsImporter::HandleInteriorLoadRequested(const FString& ModelGuid)
 
 	if (UWorld* World = GetWorld())
 	{
-		if (!World->GetTimerManager().IsTimerActive(HISMSpawnTimerHandle))
-		{
-			World->GetTimerManager().SetTimer(
-				HISMSpawnTimerHandle, this,
-				&UFragmentsImporter::ProcessHISMSpawnChunk,
-				0.016f, true);
-		}
+		StartHISMSpawnTimer(World);
 	}
 }
 
