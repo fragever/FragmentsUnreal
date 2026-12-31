@@ -5,6 +5,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ConvexVolume.h"
 #include "UObject/NoExportTypes.h"
 #include "Utils/FragmentCellPartition.h"
 #include "Selection/FragmentSelectionTypes.h"
@@ -14,6 +15,7 @@
 class AFragment;
 class UFragmentModelWrapper;
 class UHierarchicalInstancedStaticMeshComponent;
+class UStaticMesh;
 class UStaticMeshComponent;
 struct FHitResult;
 

@@ -115,6 +115,13 @@ The [documentation site](https://www.fragmentsunreal.dev/docs/) covers installat
 - **Packaged builds need two folders added to the cook** for material overrides and the plugin's own materials. See [#3](https://github.com/fragever/FragmentsUnreal/issues/3).
 - **Very large cities can hitch while their far shells finish building.** See [#5](https://github.com/fragever/FragmentsUnreal/issues/5).
 
+Material colours in a `.frag` file are sRGB. The plugin converts them to linear
+before setting `BaseColor`, so an import matches the That Open viewer. Opacity
+is left as it is. Assets already saved under `/Game/Buildings` with names like
+`mat_R_G_B_A` are reused and keep the colour they were saved with. Delete
+`/Game/Buildings/mat_*` and import the model again to correct them. Deleting
+those assets also removes any colour you changed on them by hand.
+
 <details>
 <summary><b>Repository structure</b></summary>
 

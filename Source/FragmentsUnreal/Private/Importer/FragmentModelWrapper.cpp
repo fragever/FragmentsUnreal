@@ -6,6 +6,7 @@
 #include "Importer/FragmentModelWrapper.h"
 #include "Fragment/Fragment.h"
 #include "Importer/FragmentOverrides.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Utils/FragmentsLog.h"
 #include "Utils/FragmentsUtils.h"
