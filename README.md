@@ -3,7 +3,7 @@
 <p align="center"><b>Stream BIM models into Unreal Engine with every floor, category and property intact.</b><br>An Unreal Engine plugin that loads That Open <code>.frag</code> files (converted from IFC) as instanced meshes,<br>with level of detail built on import and the BIM data one Blueprint call away.</p>
 
 <p align="center">
-  <a href="#compatibility"><img src="https://img.shields.io/badge/Unreal_Engine-5.4_to_5.8-1b1b19?style=flat-square&logo=unrealengine&logoColor=white" alt="Unreal Engine 5.4 to 5.8"></a>
+  <a href="#compatibility"><img src="https://img.shields.io/badge/Unreal_Engine-5.4_to_5.9-1b1b19?style=flat-square&logo=unrealengine&logoColor=white" alt="Unreal Engine 5.4 to 5.9"></a>
   <a href="#compatibility"><img src="https://img.shields.io/badge/platform-Win64-1b1b19?style=flat-square" alt="Platform: Win64"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-1b1b19?style=flat-square" alt="Apache 2.0 license"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/commercial_use-free-1b1b19?style=flat-square" alt="Free for commercial use"></a>
@@ -84,7 +84,7 @@ That's it. The prebuilt zips work in Blueprint-only projects, with no C++ to bui
 
 | | How | Needs |
 |---|---|---|
-| **Prebuilt** (recommended) | Download the zip for your engine from the [latest release](https://github.com/fragever/FragmentsUnreal/releases/latest) and unzip it into `[YourProject]/Plugins/`. `SHA256SUMS.txt` has each zip's checksum. | UE 5.4 to 5.8, Win64. Any project, Blueprint-only included |
+| **Prebuilt** (recommended) | Download the zip for your engine from the [latest release](https://github.com/fragever/FragmentsUnreal/releases/latest) and unzip it into `[YourProject]/Plugins/`. `SHA256SUMS.txt` has each zip's checksum. | UE 5.4 to 5.9, Win64. Any project, Blueprint-only included |
 | **From source** | Clone or download this repository into `[YourProject]/Plugins/FragmentsUnreal/`, right-click your `.uproject`, choose **Generate Visual Studio project files**, and build **Development Editor / Win64**. | A C++ project and Visual Studio with the **Game development with C++** workload |
 
 Pick the zip that matches your engine version: a build for one version won't load in another. The [getting started guide](https://www.fragmentsunreal.dev/docs/getting-started) walks through both paths with screenshots, plus loading models at runtime from Blueprint.
@@ -103,7 +103,7 @@ The [documentation site](https://www.fragmentsunreal.dev/docs/) covers installat
 
 ## Compatibility
 
-- **Unreal Engine**: 5.4 and later. Prebuilt zips for 5.4, 5.5, 5.6, 5.7 and 5.8.
+- **Unreal Engine**: 5.4 and later. Prebuilt zips for 5.4, 5.5, 5.6, 5.7, 5.8 and 5.9.
 - **Platforms**: Windows (Win64), Linux and the web (Wasm). libtess2 compiles from source on every platform. Android compiles it from source too but has not been built.
 - **Engine plugins**: ProceduralMeshComponent and GeometryScripting (the plugin enables them).
 - **Third-party**: FlatBuffers and libtess2, both bundled. Nothing else to install.
