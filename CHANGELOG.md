@@ -2,12 +2,15 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-31
+
 ### Packaging
 
 - libtess2 now compiles from `ThirdParty/libtess2/Source` through wrappers in
   `Private/Tess2`, so the plugin builds for Linux and the web (Wasm) as well as
   Win64. The prebuilt `tess2.lib` and `libtess2.a` are removed.
 - Two automation-test loops that Linux clang rejected are rewritten.
+- Prebuilt Win64 zips now cover UE 5.9 as well as 5.4 to 5.8.
 
 ### Changed
 
@@ -16,9 +19,13 @@
   darker and more saturated. Opacity is unchanged.
 - Material instances already saved as `/Game/Buildings/mat_*` keep their old
   colour. Delete those assets and import the model again to update them.
+- Floor and category filters only write the elements whose value changes, and no
+  longer rebuild render state. A floor filter no longer clears a category dim.
 
 ### Fixed
 
+- A model promoted with `PromoteAllCellsForModel` keeps its collision when the
+  camera moves away, so it stays clickable.
 - An editor import no longer stops while the editor is in the background or the
   viewport's Realtime is off.
 - Unloading a model straight after its import no longer crashes the editor.
