@@ -782,6 +782,8 @@ private:
 	int32 HISMItemsSpawned = 0;
 	int32 TotalHISMItems = 0;
 	FTimerHandle HISMSpawnTimerHandle;
+	void StartHISMSpawnTimer(UWorld* World);
+	void StopHISMSpawnTimer(UWorld* World);
 
 	/** Monotonic counter handed out as FPendingHISMItem::QueueIndex, one increment per sample, across BuildHISMSpawnQueue's entire recursive traversal for one model. */
 	int32 NextHISMQueueIndex = 0;

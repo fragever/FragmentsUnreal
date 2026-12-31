@@ -9,6 +9,7 @@
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 #include "Editor.h"
+#include "EditorViewportClient.h"
 #include "EditorSubsystems/FragmentsImporterEditorSubsystem.h"
 #include "Importer/FragmentModelWrapper.h"
 #include "Importer/FragmentsImporter.h"
@@ -358,6 +359,27 @@ namespace
 		}
 		return Added;
 	}
+
+	FString GuidForSource(const FEditorImport& Editor, const FString& Source)
+	{
+		for (const TPair<FString, UFragmentModelWrapper*>& Pair : Editor.Importer->GetFragmentModels())
+		{
+			if (Pair.Value && Pair.Value->FragmentPath == Source) { return Pair.Key; }
+		}
+		return FString();
+	}
+
+	void UnloadBySource(const FEditorImport& Editor, const FString& Source)
+	{
+		const FString Guid = GuidForSource(Editor, Source);
+		if (!Guid.IsEmpty()) { Editor.Subsystem->UnloadFragment(Guid); }
+	}
+
+	bool IsMidSpawn(const FEditorImport& Editor, const FString& Source)
+	{
+		const FFragmentImportProgressSnapshot Progress = Editor.Importer->GetImportProgressSnapshot(GuidForSource(Editor, Source));
+		return Progress.bIsSpawning && Progress.ItemsSpawned > 0;
+	}
 }
 
 // Cancelling an import must take its actors with it.
@@ -381,11 +403,101 @@ bool FFragmentCancelLeavesNoActorsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a cancel straight after the start leaves no Fragments actor"), CountFragmentActorsNotIn(Editor.World, Before), 0);
 
 	if (!TestTrue(TEXT("the import starts again"), Editor.Subsystem->LoadAndProcessFragmentForEditor(Source, EFragmentOriginMode::UseWorldOrigin, Error))) { return false; }
-	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.5f));
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Editor, Before, Source]()
+	const double GiveUpAt = FPlatformTime::Seconds() + 20.0;
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Editor, Before, Source, GiveUpAt]()
 	{
+		const bool bTimedOut = FPlatformTime::Seconds() > GiveUpAt;
+		if (!bTimedOut && !IsMidSpawn(Editor, Source))
+		{
+			if (Editor.Subsystem->GetImportingCount() == 0)
+			{
+				// Finished between two frames: go again.
+				UnloadBySource(Editor, Source);
+				FString RetryError;
+				Editor.Subsystem->LoadAndProcessFragmentForEditor(Source, EFragmentOriginMode::UseWorldOrigin, RetryError);
+			}
+			return false;
+		}
+		TestFalse(TEXT("the import was caught mid-spawn"), bTimedOut);
 		TestTrue(TEXT("Cancel all stops the running import"), Editor.Subsystem->CancelAllImports() >= 1);
 		TestEqual(TEXT("a cancel mid-spawn leaves no Fragments actor"), CountFragmentActorsNotIn(Editor.World, Before), 0);
+		IFileManager::Get().Delete(*Source);
+		return true;
+	}));
+	return true;
+}
+
+// Cell merges finish after the import does, so an unload can land while they are still queued.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFragmentUnloadWithMergesQueuedTest,
+	"FragmentsUnreal.Editor.ModelPresence.UnloadStraightAfterAnImportSurvivesGarbageCollection",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFragmentUnloadWithMergesQueuedTest::RunTest(const FString& Parameters)
+{
+	FEditorImport Editor;
+	if (!GetEditorImport(*this, Editor)) { return false; }
+	const FString Source = CopySampleToScratch(TEXT("UnloadGC-"));
+	if (!TestFalse(TEXT("scratch copy of the sample .frag"), Source.IsEmpty())) { return false; }
+
+	const TSet<FObjectKey> Before = FragmentActorsIn(Editor.World);
+	for (int32 Round = 0; Round < 5; ++Round)
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Editor, Source]()
+		{
+			FString Error;
+			TestTrue(TEXT("an import starts"), Editor.Subsystem->LoadAndProcessFragmentForEditor(Source, EFragmentOriginMode::UseWorldOrigin, Error));
+			return true;
+		}));
+		ADD_LATENT_AUTOMATION_COMMAND(FUntilCommand(
+			[Editor, Source]()
+			{
+				if (Editor.Subsystem->GetImportingCount() > 0) { return false; }
+				UnloadBySource(Editor, Source);
+				CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS);
+				return true;
+			},
+			[this]() { AddError(TEXT("the import did not finish")); return true; }, 20.0f));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.2f));
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Editor, Before, Source]()
+	{
+		TestEqual(TEXT("no Fragments actor is left"), CountFragmentActorsNotIn(Editor.World, Before), 0);
+		IFileManager::Get().Delete(*Source);
+		return true;
+	}));
+	return true;
+}
+
+// The editor world does not tick its timers while no viewport is realtime, which is also the default whenever the editor is in the background.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FFragmentImportWithoutRealtimeTest,
+	"FragmentsUnreal.Editor.ModelPresence.ImportFinishesWithoutARealtimeViewport",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFragmentImportWithoutRealtimeTest::RunTest(const FString& Parameters)
+{
+	FEditorImport Editor;
+	if (!GetEditorImport(*this, Editor)) { return false; }
+	const FString Source = CopySampleToScratch(TEXT("NoRealtime-"));
+	if (!TestFalse(TEXT("scratch copy of the sample .frag"), Source.IsEmpty())) { return false; }
+
+	const FText OverrideName = FText::FromString(TEXT("FragmentsUnreal test"));
+	for (FEditorViewportClient* Client : GEditor->GetAllViewportClients()) { Client->AddRealtimeOverride(false, OverrideName); }
+
+	FString Error;
+	TestTrue(TEXT("an import starts"), Editor.Subsystem->LoadAndProcessFragmentForEditor(Source, EFragmentOriginMode::UseWorldOrigin, Error));
+
+	const double GiveUpAt = FPlatformTime::Seconds() + 20.0;
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Editor, Source, OverrideName, GiveUpAt]()
+	{
+		const bool bFinished = Editor.Subsystem->GetImportingCount() == 0;
+		if (!bFinished && FPlatformTime::Seconds() < GiveUpAt) { return false; }
+
+		TestTrue(TEXT("the import finishes"), bFinished);
+		for (FEditorViewportClient* Client : GEditor->GetAllViewportClients()) { Client->RemoveRealtimeOverride(OverrideName, /*bCheckMissingOverride=*/false); }
+		Editor.Subsystem->CancelAllImports();
+		UnloadBySource(Editor, Source);
 		IFileManager::Get().Delete(*Source);
 		return true;
 	}));
